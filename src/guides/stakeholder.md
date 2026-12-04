@@ -114,5 +114,5 @@ team built in the body. `jeans done` puts the acceptance criteria under it,
 abandons the done node, and deletes the goal's two `jeans/<name>/`
 bookmarks. That leaves the goal an ordinary commit in the done node's place.
 
-The tests run real jj in temporary repositories:
-`ruby ${CLAUDE_PLUGIN_ROOT}/test/jeans_test.rb`.
+The tests run real jj in temporary repositories: `just all` runs the Rust
+suite, and `just parity` runs the Ruby suite against the built binary.
