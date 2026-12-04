@@ -600,7 +600,10 @@ fn watch_redraws_when_the_graph_changes() {
     board.read_until("READY (2)");
     board.interrupt();
 
-    assert!(s.jeans_fails(["watch", "log"]).contains("tree or board"));
+    assert!(
+        s.jeans_fails(["watch", "log"])
+            .contains("[possible values: tree, board]")
+    );
     assert!(
         s.jeans_fails(["watch", "tree", "root()"])
             .ends_with("isn't a task")

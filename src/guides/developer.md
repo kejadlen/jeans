@@ -9,7 +9,8 @@ command with `cd <workspace> &&`. Edit files only under the workspace.
 Read the task with `jeans show <task>`. Its parents are the subtasks that came
 before it and are already done, so the workspace already contains their work.
 `jeans tree`, `jeans log open`, and `jeans log under <task>` show the rest of
-the graph. Then do one of the following.
+the graph, and `jeans <command> --help` lists any command's flags. Then do
+one of the following.
 
 ## The task fits in one commit
 

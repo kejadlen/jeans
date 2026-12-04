@@ -16,7 +16,6 @@ use hegel::generators::text;
 use hegel::generators::{self as gs, Generator};
 use jeans::created_commit;
 use jeans::finished_message;
-use jeans::parse_args;
 use jeans::short;
 
 /// A line with no edge whitespace and no newline.
@@ -123,20 +122,23 @@ fn created_commit_reads_an_ascii_id_whatever_follows(tc: TestCase) {
 // --- flag handling ---
 
 #[hegel::test(test_cases = 40)]
-fn flags_may_precede_the_command(tc: TestCase) {
-    let flags = tc.draw(
-        gs::vecs(gs::sampled_from(vec![
-            vec!["--color", "never"],
-            vec!["--color=always"],
-            vec!["--goal", "g"],
-            vec!["-mhello"],
-            vec!["--depth", "2"],
-        ]))
-        .max_size(3),
-    );
-    let at = tc.draw(gs::integers::<usize>().max_value(2));
-    let mut args = vec!["guide", "stakeholder"];
-    args.splice(at..at, flags.concat());
+fn global_flags_may_precede_the_command(tc: TestCase) {
+    let mut groups = vec![vec!["guide"], vec!["stakeholder"]];
+    let color = tc.draw(gs::sampled_from(vec![
+        vec![],
+        vec!["--color", "never"],
+        vec!["--color=always"],
+    ]));
+    let goal = tc.draw(gs::sampled_from(vec![
+        vec![],
+        vec!["--goal", "g"],
+        vec!["--goal=g"],
+    ]));
+    for flag in [color, goal] {
+        let at = tc.draw(gs::integers::<usize>().max_value(groups.len()));
+        groups.insert(at, flag);
+    }
+    let args = groups.concat();
 
     let run = |args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_jeans"))
@@ -148,48 +150,4 @@ fn flags_may_precede_the_command(tc: TestCase) {
     let want = run(&["guide", "stakeholder"]);
     assert!(got.status.success(), "{args:?}: {:?}", got.stderr);
     assert_eq!(got.stdout, want.stdout, "{args:?}");
-}
-
-fn parse_error(args: Vec<String>) -> Option<String> {
-    parse_args(args.into_iter()).err().map(|e| e.to_string())
-}
-
-fn spelled(tc: &TestCase, flag: &str, value: i64) -> Vec<String> {
-    if tc.draw(gs::booleans()) {
-        vec![format!("{flag}={value}")]
-    } else {
-        vec![flag.to_owned(), value.to_string()]
-    }
-}
-
-#[hegel::test]
-fn team_must_be_at_least_one(tc: TestCase) {
-    let value = tc.draw(gs::integers::<i64>());
-    let error = parse_error(spelled(&tc, "--team", value));
-    match error {
-        None => assert!(value >= 1, "--team {value} was accepted"),
-        Some(e) => {
-            assert!(value < 1, "--team {value} was rejected: {e}");
-            assert!(
-                e.starts_with(&format!("invalid argument: --team {value}")),
-                "{e}"
-            );
-        }
-    }
-}
-
-#[hegel::test]
-fn depth_must_not_be_negative(tc: TestCase) {
-    let value = tc.draw(gs::integers::<i64>());
-    let error = parse_error(spelled(&tc, "--depth", value));
-    match error {
-        None => assert!(value >= 0, "--depth {value} was accepted"),
-        Some(e) => {
-            assert!(value < 0, "--depth {value} was rejected: {e}");
-            assert!(
-                e.starts_with(&format!("invalid argument: --depth {value}")),
-                "{e}"
-            );
-        }
-    }
 }

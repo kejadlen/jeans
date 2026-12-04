@@ -9,6 +9,7 @@ path = "src/bin/jeans/main.rs"
 
 [dependencies]
 camino = "*"
+clap = { version = "*", features = ["derive"] }
 fs-err = "*"
 signal-hook = "*"
 thiserror = "*"

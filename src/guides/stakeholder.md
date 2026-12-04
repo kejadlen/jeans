@@ -19,8 +19,8 @@ and it shows up as ready. Hand it out like any other task.
 `jeans` is `${CLAUDE_PLUGIN_ROOT}/bin/jeans`, and it is the only thing that changes
 the graph. It holds a lock for every change, because jj has no repository
 lock and concurrent rewrites from different workspaces can leave divergent
-commits. Run it from the target repository's main workspace; `jeans` with no
-arguments lists its commands.
+commits. Run it from the target repository's main workspace. `jeans --help`
+lists its commands, and `jeans <command> --help` lists a command's flags.
 
 A repository can hold more than one goal, each with its own stakeholder.
 A command that names a task works on the goal that task feeds. When the

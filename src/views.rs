@@ -16,6 +16,14 @@ use crate::graph::Task;
 use crate::graph::ids_revset;
 use crate::message::short;
 
+/// What `jeans watch` redraws.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum WatchView {
+    #[default]
+    Tree,
+    Board,
+}
+
 const LOG_TEMPLATE: &str = r#"change_id.short(12) ++ " " ++ description.first_line() ++ "\n""#;
 
 impl Jeans {
@@ -121,15 +129,12 @@ impl Jeans {
     /// Redraws VIEW whenever jj records an operation, until `stop` is set.
     pub(crate) fn watch(
         &self,
-        view: &str,
+        view: WatchView,
         task: Option<&str>,
         depth: Option<usize>,
         stop: &Arc<AtomicBool>,
         out: &mut impl std::io::Write,
     ) -> Result<()> {
-        if view != "tree" && view != "board" {
-            return Err(Error::msg(format!("watch shows tree or board, not {view}")));
-        }
         let interval = Duration::from_secs(1);
         let mut last = None;
         while !stop.load(Ordering::Relaxed) {
@@ -152,7 +157,7 @@ impl Jeans {
     /// Draws VIEW unless jj's latest operation is still LAST.
     fn redraw(
         &self,
-        view: &str,
+        view: WatchView,
         task: Option<&str>,
         depth: Option<usize>,
         last: &mut Option<String>,
@@ -160,10 +165,9 @@ impl Jeans {
     ) -> Result<()> {
         let op = self.jj(&["op", "log", "-n1", "--no-graph", "-T", "id"])?;
         if last.as_ref() != Some(&op) {
-            let frame = if view == "board" {
-                self.board(task)?
-            } else {
-                self.tree(task, depth)?
+            let frame = match view {
+                WatchView::Board => self.board(task)?,
+                WatchView::Tree => self.tree(task, depth)?,
             };
             writeln!(out, "\x1b[H\x1b[2J{frame}")?;
             out.flush()?;

@@ -10,14 +10,17 @@
 
 use std::ffi::OsStr;
 
+use clap::Parser as _;
+use clap::error::ErrorKind;
 use hegel::TestCase;
 use hegel::generators::PrintableGenerator;
 use hegel::generators::text;
 use hegel::generators::{self as gs, Generator};
-use jeans::Opts;
+use jeans::Cli;
+use jeans::ColorWhen;
+use jeans::Command;
 use jeans::color_enabled;
 use jeans::finished_message;
-use jeans::parse_args;
 
 /// A line with no edge whitespace and no newline, so trimming and paragraph
 /// splitting leave it alone.
@@ -175,22 +178,15 @@ fn finished_message_leaves_a_last_paragraph_that_is_not_all_trailers_in_place(tc
 
 // --- argument parsing ---
 
-/// What `parse_args` should produce, built up as arguments are generated.
-#[derive(Default)]
-struct Model {
-    body: Option<String>,
-    team: Option<i64>,
-    home: Option<String>,
-    before: Option<String>,
-    after: Vec<String>,
-    depth: Option<i64>,
-    color: Option<String>,
-    goal: Option<String>,
-    positional: Vec<String>,
+fn parse(args: &[String]) -> Result<Cli, clap::Error> {
+    Cli::try_parse_from(std::iter::once("jeans".to_owned()).chain(args.iter().cloned()))
 }
 
-fn parse(args: &[String]) -> jeans::Result<(Opts, Vec<String>)> {
-    parse_args(args.iter().cloned())
+fn error_kind(args: &[String]) -> ErrorKind {
+    match parse(args) {
+        Ok(cli) => panic!("{args:?} parsed as {cli:?}"),
+        Err(e) => e.kind(),
+    }
 }
 
 /// A flag and its value, spelled `--flag value` or `--flag=value`.
@@ -202,165 +198,322 @@ fn spell(tc: &TestCase, flag: &str, value: &str) -> Vec<String> {
     }
 }
 
+/// `-m`'s value in any of its spellings. clap reads `-m=v` as `v`, so the
+/// attached short spelling is only drawn when it can't be confused with that.
+fn spell_message(tc: &TestCase, value: &str) -> Vec<String> {
+    match tc.draw(gs::integers::<u8>().max_value(2)) {
+        0 if !value.is_empty() && !value.starts_with('=') => vec![format!("-m{value}")],
+        1 => vec!["-m".to_owned(), value.to_owned()],
+        _ => spell(tc, "--message", value),
+    }
+}
+
+/// A flag value, often one that looks like a flag, `--`, or a command name.
+fn value() -> impl PrintableGenerator<String> {
+    gs::one_of(vec![
+        text().boxed_printable(),
+        text().map(|s: String| format!("-{s}")).boxed_printable(),
+        gs::sampled_from(vec![
+            "", "-", "--", "- one", "-m", "--goal", "=x", "ready", "help",
+        ])
+        .map(str::to_owned)
+        .boxed_printable(),
+    ])
+}
+
 /// A positional argument: anything that doesn't look like a flag.
 fn positional() -> impl PrintableGenerator<String> {
     text().filter(|s: &String| !s.starts_with('-') || s == "-")
 }
 
+/// Inserts ITEM at a drawn position among ITEMS.
+fn insert_anywhere(tc: &TestCase, items: &mut Vec<Vec<String>>, item: Vec<String>) {
+    let at = tc.draw(gs::integers::<usize>().max_value(items.len()));
+    items.insert(at, item);
+}
+
+/// Draws `--goal` and `--color`, each maybe absent, and returns their
+/// spellings with the values they set.
+fn global_flags(tc: &TestCase) -> (Vec<Vec<String>>, Option<String>, Option<ColorWhen>) {
+    let mut flags = Vec::new();
+    let goal = tc.draw(gs::optional(value()));
+    if let Some(goal) = &goal {
+        flags.push(spell(tc, "--goal", goal));
+    }
+    let color = tc.draw(gs::optional(gs::sampled_from(vec![
+        ("always", ColorWhen::Always),
+        ("never", ColorWhen::Never),
+        ("auto", ColorWhen::Auto),
+    ])));
+    if let Some((name, _)) = color {
+        flags.push(spell(tc, "--color", name));
+    }
+    (flags, goal, color.map(|(_, c)| c))
+}
+
 #[hegel::test]
-fn parse_reads_flags_in_any_order_and_spelling(tc: TestCase) {
-    let mut args = Vec::new();
-    let mut model = Model::default();
-    let items = tc.draw(gs::integers::<usize>().max_value(10));
-    for _ in 0..items {
-        match tc.draw(gs::integers::<u8>().max_value(8)) {
-            0 => {
-                let p = tc.draw(positional());
-                args.push(p.clone());
-                model.positional.push(p);
-            }
-            1 => {
-                let v = tc.draw(text());
-                if !v.is_empty() && tc.draw(gs::booleans()) {
-                    args.push(format!("-m{v}"));
-                } else {
-                    args.extend(["-m".to_owned(), v.clone()]);
-                }
-                model.body = Some(v);
-            }
-            2 => {
-                let v = tc.draw(gs::integers::<i64>().min_value(1));
-                args.extend(spell(&tc, "--team", &v.to_string()));
-                model.team = Some(v);
-            }
-            3 => {
-                let v = tc.draw(gs::integers::<i64>().min_value(0));
-                args.extend(spell(&tc, "--depth", &v.to_string()));
-                model.depth = Some(v);
-            }
-            4 => {
-                let v = tc.draw(text());
-                args.extend(spell(&tc, "--home", &v));
-                model.home = Some(v);
-            }
-            5 => {
-                let v = tc.draw(text());
-                args.extend(spell(&tc, "--before", &v));
-                model.before = Some(v);
-            }
-            6 => {
-                let v = tc.draw(text());
-                args.extend(spell(&tc, "--after", &v));
-                model.after.push(v);
-            }
-            7 => {
-                let v = tc.draw(gs::sampled_from(vec!["always", "never", "auto"]));
-                args.extend(spell(&tc, "--color", v));
-                model.color = Some(v.to_owned());
-            }
-            _ => {
-                let v = tc.draw(text());
-                args.extend(spell(&tc, "--goal", &v));
-                model.goal = Some(v);
-            }
+fn add_reads_its_flags_in_any_order_and_spelling(tc: TestCase) {
+    let title = tc.draw(value());
+    let body = tc.draw(gs::optional(value()));
+    let before = tc.draw(gs::optional(value()));
+    let after = tc.draw(gs::vecs(value()).max_size(3));
+    let (globals, goal, color) = global_flags(&tc);
+
+    let mut flags = Vec::new();
+    if let Some(body) = &body {
+        insert_anywhere(&tc, &mut flags, spell_message(&tc, body));
+    }
+    if let Some(before) = &before {
+        insert_anywhere(&tc, &mut flags, spell(&tc, "--before", before));
+    }
+    // --after keeps its values in order, so only its position among the
+    // other flags is drawn.
+    let mut at = 0;
+    for value in &after {
+        at = tc.draw(gs::integers::<usize>().min_value(at).max_value(flags.len()));
+        flags.insert(at, spell(&tc, "--after", value));
+        at += 1;
+    }
+    // A global flag may also come before the command.
+    let mut leading = Vec::new();
+    for flag in globals {
+        if tc.draw(gs::booleans()) {
+            leading.push(flag);
+        } else {
+            insert_anywhere(&tc, &mut flags, flag);
         }
     }
-    if tc.draw(gs::booleans()) {
-        let tail = tc.draw(gs::vecs(text()).max_size(4));
-        args.push("--".to_owned());
-        args.extend(tail.iter().cloned());
-        model.positional.extend(tail);
+    // A title that looks like a flag has to come after `--`.
+    let title_args = if title.starts_with('-') || tc.draw(gs::booleans()) {
+        flags.push(vec!["--".to_owned(), title.clone()]);
+        None
+    } else {
+        Some(vec![title.clone()])
+    };
+    if let Some(title_args) = title_args {
+        insert_anywhere(&tc, &mut flags, title_args);
     }
 
-    let (opts, positional) = parse(&args).unwrap_or_else(|e| panic!("{args:?} failed: {e}"));
-    assert_eq!(opts.body, model.body, "{args:?}");
-    assert_eq!(opts.team, model.team, "{args:?}");
-    assert_eq!(opts.home, model.home, "{args:?}");
-    assert_eq!(opts.before, model.before, "{args:?}");
-    assert_eq!(opts.after, model.after, "{args:?}");
-    assert_eq!(opts.depth, model.depth, "{args:?}");
-    assert_eq!(opts.color, model.color, "{args:?}");
-    assert_eq!(opts.goal, model.goal, "{args:?}");
-    assert_eq!(positional, model.positional, "{args:?}");
+    let mut args = leading.concat();
+    args.push("add".to_owned());
+    args.extend(flags.concat());
+
+    let cli = parse(&args).unwrap_or_else(|e| panic!("{args:?} failed: {e}"));
+    assert_eq!(
+        cli,
+        Cli {
+            goal,
+            color,
+            command: Command::Add {
+                title,
+                body,
+                before,
+                after,
+            },
+        },
+        "{args:?}"
+    );
 }
 
-const FLAGS: [&str; 8] = [
-    "-m", "--team", "--home", "--before", "--after", "--depth", "--color", "--goal",
-];
-
-fn error_of(args: &[String]) -> String {
-    match parse(args) {
-        Ok(_) => panic!("{args:?} parsed"),
-        Err(e) => e.to_string(),
+/// A command with a fixed number of positionals, and a valid set of them.
+fn command_with_positionals(tc: &TestCase) -> Vec<String> {
+    let (command, n) = tc.draw(gs::sampled_from(vec![
+        ("ready", 0),
+        ("status", 0),
+        ("team-size", 0),
+        ("tree", 1),
+        ("board", 1),
+        ("log", 2),
+        ("show", 1),
+        ("claim", 1),
+        ("release", 1),
+        ("add", 1),
+    ]));
+    let mut args = vec![command.to_owned()];
+    for _ in 0..n {
+        args.push(tc.draw(positional()));
     }
+    args
 }
 
 #[hegel::test]
-fn parse_rejects_unknown_long_flags(tc: TestCase) {
+fn a_command_rejects_one_positional_too_many(tc: TestCase) {
+    let mut args = command_with_positionals(&tc);
+    assert!(parse(&args).is_ok(), "{args:?}");
+    args.push(tc.draw(positional()));
+    assert_eq!(error_kind(&args), ErrorKind::UnknownArgument, "{args:?}");
+}
+
+/// The long flags each command in `command_with_positionals` knows.
+const KNOWN_LONG: [&str; 8] = [
+    "goal", "color", "help", "message", "before", "after", "depth", "team",
+];
+
+#[hegel::test]
+fn unknown_long_flags_are_rejected(tc: TestCase) {
     let name = tc.draw(
         text()
             .min_size(1)
-            .filter(|n: &String| !n.contains('=') && !FLAGS.contains(&format!("--{n}").as_str())),
+            .filter(|n: &String| !n.contains('=') && !KNOWN_LONG.contains(&n.as_str())),
     );
-    let mut args = tc.draw(gs::vecs(positional()).max_size(3));
+    let mut args = command_with_positionals(&tc);
     let flag = format!("--{name}");
+    let at = tc.draw(gs::integers::<usize>().min_value(1).max_value(args.len()));
     if tc.draw(gs::booleans()) {
-        args.push(format!("{flag}={}", tc.draw(text())));
+        args.insert(at, format!("{flag}={}", tc.draw(text())));
     } else {
-        args.push(flag.clone());
+        args.insert(at, flag);
     }
-    assert_eq!(error_of(&args), format!("invalid option: {flag}"));
+    assert_eq!(error_kind(&args), ErrorKind::UnknownArgument, "{args:?}");
 }
 
 #[hegel::test]
-fn parse_rejects_unknown_short_flags(tc: TestCase) {
+fn unknown_short_flags_are_rejected(tc: TestCase) {
+    // -h asks for help, and -m is the only other short flag.
     let rest = tc.draw(
         text()
             .min_size(1)
-            .filter(|s: &String| !s.starts_with(['-', 'm'])),
+            .filter(|s: &String| !s.starts_with(['-', 'h', 'm'])),
     );
-    let arg = format!("-{rest}");
-    assert_eq!(
-        error_of(std::slice::from_ref(&arg)),
-        format!("invalid option: {arg}")
-    );
+    let mut args = command_with_positionals(&tc);
+    args.push(format!("-{rest}"));
+    assert_eq!(error_kind(&args), ErrorKind::UnknownArgument, "{args:?}");
 }
 
 #[hegel::test]
-fn parse_rejects_a_flag_missing_its_value(tc: TestCase) {
-    let flag = tc.draw(gs::sampled_from(FLAGS.to_vec()));
-    let mut args = tc.draw(gs::vecs(positional()).max_size(3));
-    args.push(flag.to_owned());
-    assert_eq!(error_of(&args), format!("missing argument: {flag}"));
+fn a_flag_missing_its_value_is_rejected(tc: TestCase) {
+    let (command, flag) = tc.draw(gs::sampled_from(vec![
+        ("show", "--goal"),
+        ("show", "--color"),
+        ("add", "-m"),
+        ("add", "--message"),
+        ("add", "--before"),
+        ("add", "--after"),
+        ("tree", "--depth"),
+        ("watch", "--depth"),
+        ("init", "--team"),
+        ("init", "--home"),
+    ]));
+    let args = vec![command.to_owned(), "X".to_owned(), flag.to_owned()];
+    assert_eq!(error_kind(&args), ErrorKind::InvalidValue, "{args:?}");
 }
 
 #[hegel::test]
-fn parse_rejects_numeric_flags_without_a_number(tc: TestCase) {
-    let flag = tc.draw(gs::sampled_from(vec!["--team", "--depth"]));
-    let value = tc.draw(text().filter(|s: &String| s.parse::<i64>().is_err()));
-    let args = spell(&tc, flag, &value);
-    assert_eq!(error_of(&args), format!("invalid argument: {flag} {value}"));
+fn a_single_valued_flag_may_not_repeat(tc: TestCase) {
+    let (command, flag) = tc.draw(gs::sampled_from(vec![
+        ("add", "-m"),
+        ("add", "--before"),
+        ("tree", "--depth"),
+        ("init", "--team"),
+        ("init", "--home"),
+        ("show", "--goal"),
+        ("show", "--color"),
+    ]));
+    let value = |tc: &TestCase| match flag {
+        "--depth" | "--team" => "1".to_owned(),
+        "--color" => "never".to_owned(),
+        _ => tc.draw(value()),
+    };
+    let mut args = vec![command.to_owned(), "X".to_owned()];
+    args.extend(spell(&tc, flag, &value(&tc)));
+    args.extend(spell(&tc, flag, &value(&tc)));
+    assert_eq!(error_kind(&args), ErrorKind::ArgumentConflict, "{args:?}");
+}
+
+// clap keeps a global flag's occurrences before and after the command apart,
+// so giving it on both sides isn't a repeat: the one after the command wins.
+#[hegel::test]
+fn a_global_flag_after_the_command_overrides_one_before_it(tc: TestCase) {
+    let first = tc.draw(value());
+    let second = tc.draw(value());
+    let mut args = spell(&tc, "--goal", &first);
+    args.push("ready".to_owned());
+    args.extend(spell(&tc, "--goal", &second));
+    let cli = parse(&args).unwrap_or_else(|e| panic!("{args:?} failed: {e}"));
+    assert_eq!(cli.goal, Some(second), "{args:?}");
 }
 
 #[hegel::test]
-fn parse_accepts_only_known_color_values(tc: TestCase) {
+fn a_flag_belongs_to_its_own_commands(tc: TestCase) {
+    let (command, flag) = tc.draw(gs::sampled_from(vec![
+        ("team-size", "--team"),
+        ("show", "--depth"),
+        ("board", "--depth"),
+        ("tree", "-m"),
+        ("done", "--before"),
+        ("add", "--home"),
+        ("init", "--after"),
+    ]));
+    let mut args = vec![command.to_owned(), "X".to_owned()];
+    args.truncate(if command == "team-size" { 1 } else { 2 });
+    args.extend(spell(&tc, flag, "1"));
+    assert_eq!(error_kind(&args), ErrorKind::UnknownArgument, "{args:?}");
+}
+
+#[hegel::test]
+fn team_is_accepted_only_when_at_least_one(tc: TestCase) {
+    let value = tc.draw(gs::one_of(vec![
+        gs::integers::<i64>()
+            .map(|n| n.to_string())
+            .boxed_printable(),
+        text().boxed_printable(),
+    ]));
+    let mut args = vec!["init".to_owned(), "T".to_owned()];
+    args.extend(spell(&tc, "--team", &value));
+    match value.parse::<i64>() {
+        Ok(n) if n >= 1 => match parse(&args) {
+            Ok(Cli {
+                command: Command::Init { team, .. },
+                ..
+            }) => assert_eq!(team, n),
+            other => panic!("{args:?} gave {other:?}"),
+        },
+        _ => assert_eq!(error_kind(&args), ErrorKind::ValueValidation, "{args:?}"),
+    }
+}
+
+#[hegel::test]
+fn depth_is_accepted_only_when_not_negative(tc: TestCase) {
+    let value = tc.draw(gs::one_of(vec![
+        gs::integers::<i64>()
+            .map(|n| n.to_string())
+            .boxed_printable(),
+        text().boxed_printable(),
+    ]));
+    let mut args = vec!["tree".to_owned()];
+    args.extend(spell(&tc, "--depth", &value));
+    match value.parse::<usize>() {
+        Ok(n) => match parse(&args) {
+            Ok(Cli {
+                command: Command::Tree { depth, .. },
+                ..
+            }) => assert_eq!(depth.levels, Some(n)),
+            other => panic!("{args:?} gave {other:?}"),
+        },
+        Err(_) => assert_eq!(error_kind(&args), ErrorKind::ValueValidation, "{args:?}"),
+    }
+}
+
+#[hegel::test]
+fn color_accepts_only_known_values(tc: TestCase) {
     let value = tc.draw(gs::one_of(vec![
         gs::sampled_from(vec!["always", "never", "auto"])
             .map(str::to_owned)
             .boxed_printable(),
         text().boxed_printable(),
     ]));
-    let known = ["always", "never", "auto"].contains(&value.as_str());
-    let args = spell(&tc, "--color", &value);
-    match parse(&args) {
-        Ok((opts, _)) => {
-            assert!(known, "{value:?} was accepted");
-            assert_eq!(opts.color, Some(value));
-        }
-        Err(e) => {
-            assert!(!known, "{value:?} was rejected: {e}");
-            assert_eq!(e.to_string(), format!("invalid argument: --color {value}"));
-        }
+    let mut args = spell(&tc, "--color", &value);
+    args.push("ready".to_owned());
+    let expected = match value.as_str() {
+        "always" => Some(ColorWhen::Always),
+        "never" => Some(ColorWhen::Never),
+        "auto" => Some(ColorWhen::Auto),
+        _ => None,
+    };
+    match (parse(&args), expected) {
+        (Ok(cli), Some(color)) => assert_eq!(cli.color, Some(color)),
+        (Err(e), None) => assert_eq!(e.kind(), ErrorKind::InvalidValue, "{args:?}"),
+        (got, _) => panic!("{args:?} gave {got:?}"),
     }
 }
 
@@ -383,7 +536,11 @@ fn always_and_never_ignore_the_terminal_and_no_color(tc: TestCase) {
     let tty = tc.draw(gs::booleans());
     let env = tc.draw(env_var());
     let env = no_color(&env);
-    let when = if always { "always" } else { "never" };
+    let when = if always {
+        ColorWhen::Always
+    } else {
+        ColorWhen::Never
+    };
     assert_eq!(color_enabled(when, tty, env.as_deref()), always);
 }
 
@@ -391,31 +548,23 @@ fn always_and_never_ignore_the_terminal_and_no_color(tc: TestCase) {
 fn auto_never_colors_a_non_terminal(tc: TestCase) {
     let env = tc.draw(env_var());
     let env = no_color(&env);
-    assert!(!color_enabled("auto", false, env.as_deref()));
+    assert!(!color_enabled(ColorWhen::Auto, false, env.as_deref()));
 }
 
 #[hegel::test]
 fn auto_honors_a_non_empty_no_color(tc: TestCase) {
     let tty = tc.draw(gs::booleans());
     let value = tc.draw(text().min_size(1));
-    assert!(!color_enabled("auto", tty, Some(OsStr::new(&value))));
+    assert!(!color_enabled(
+        ColorWhen::Auto,
+        tty,
+        Some(OsStr::new(&value))
+    ));
 }
 
 #[hegel::test]
 fn auto_colors_a_terminal_when_no_color_is_unset_or_empty(tc: TestCase) {
     let env = tc.draw(gs::optional(gs::just(String::new())));
     let env = no_color(&env);
-    assert!(color_enabled("auto", true, env.as_deref()));
-}
-
-#[hegel::test]
-fn any_other_color_value_behaves_like_auto(tc: TestCase) {
-    let when = tc.draw(text().filter(|s: &String| s != "always" && s != "never"));
-    let tty = tc.draw(gs::booleans());
-    let env = tc.draw(env_var());
-    let env = no_color(&env);
-    assert_eq!(
-        color_enabled(&when, tty, env.as_deref()),
-        color_enabled("auto", tty, env.as_deref())
-    );
+    assert!(color_enabled(ColorWhen::Auto, true, env.as_deref()));
 }

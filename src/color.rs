@@ -1,12 +1,22 @@
 use std::ffi::OsStr;
 
-/// Whether `--color WHEN` colors the output, given whether stdout is a
-/// terminal and the value of NO_COLOR.
-pub fn color_enabled(when: &str, is_tty: bool, no_color: Option<&OsStr>) -> bool {
+/// When to color output.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum ColorWhen {
+    Always,
+    Never,
+    /// Only when stdout is a terminal and NO_COLOR is unset or empty.
+    #[default]
+    Auto,
+}
+
+/// Whether WHEN colors the output, given whether stdout is a terminal and
+/// the value of NO_COLOR.
+pub fn color_enabled(when: ColorWhen, is_tty: bool, no_color: Option<&OsStr>) -> bool {
     match when {
-        "always" => true,
-        "never" => false,
-        _ => is_tty && no_color.is_none_or(OsStr::is_empty),
+        ColorWhen::Always => true,
+        ColorWhen::Never => false,
+        ColorWhen::Auto => is_tty && no_color.is_none_or(OsStr::is_empty),
     }
 }
 
@@ -46,16 +56,20 @@ mod tests {
 
     #[test]
     fn auto_colors_only_a_terminal_without_no_color() {
-        assert!(color_enabled("auto", true, None));
-        assert!(color_enabled("auto", true, Some(OsStr::new(""))));
-        assert!(!color_enabled("auto", true, Some(OsStr::new("1"))));
-        assert!(!color_enabled("auto", false, None));
+        assert!(color_enabled(ColorWhen::Auto, true, None));
+        assert!(color_enabled(ColorWhen::Auto, true, Some(OsStr::new(""))));
+        assert!(!color_enabled(ColorWhen::Auto, true, Some(OsStr::new("1"))));
+        assert!(!color_enabled(ColorWhen::Auto, false, None));
     }
 
     #[test]
     fn always_and_never_ignore_the_terminal() {
-        assert!(color_enabled("always", false, Some(OsStr::new("1"))));
-        assert!(!color_enabled("never", true, None));
+        assert!(color_enabled(
+            ColorWhen::Always,
+            false,
+            Some(OsStr::new("1"))
+        ));
+        assert!(!color_enabled(ColorWhen::Never, true, None));
     }
 
     #[test]
