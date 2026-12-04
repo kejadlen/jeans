@@ -111,15 +111,33 @@ impl Sandbox {
         String::from_utf8(out.stdout).unwrap().trim().to_owned()
     }
 
-    /// Runs jeans in the repo, asserts it failed, and returns its stderr
-    /// stripped.
+    /// Runs jeans in the repo, asserts it failed with exit status 1, and
+    /// returns its stderr stripped.
     pub fn jeans_fails<I, S>(&self, args: I) -> String
     where
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
+        self.jeans_exits(1, args)
+    }
+
+    /// Runs jeans in the repo, asserts clap rejected the arguments with exit
+    /// status 2, and returns its stderr stripped.
+    pub fn usage_error<I, S>(&self, args: I) -> String
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        self.jeans_exits(2, args)
+    }
+
+    fn jeans_exits<I, S>(&self, code: i32, args: I) -> String
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
         let out = self.run_in(&self.repo, args);
-        assert!(!out.status.success(), "jeans succeeded: {out:?}");
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
         String::from_utf8(out.stderr).unwrap().trim().to_owned()
     }
 

@@ -1,4 +1,5 @@
 use crate::Error;
+use crate::Names;
 use crate::Result;
 use crate::graph::Jeans;
 use crate::graph::State;
@@ -26,15 +27,11 @@ impl Jeans {
     ) -> Result<String> {
         self.locked(|| {
             if self.goal.is_none() {
-                return Err(Error::msg(
-                    "there's no goal to add to; run `jeans init` first",
-                ));
+                return Err(Error::NoGoal);
             }
             let before = self.resolve(before.unwrap_or(&self.goal_revset))?;
             if self.done_ids()?.contains(&before) {
-                return Err(Error::msg(format!(
-                    "{before} is done; add follow-up work before a task that isn't"
-                )));
+                return Err(Error::AddBeforeDone { task: before });
             }
             self.guard_scope(&before, true)?;
 
@@ -91,8 +88,12 @@ impl Jeans {
         self.locked(|| {
             let id = self.resolve(rev)?;
             let state = self.state(&id)?;
-            if state != State::Ready {
-                return Err(Error::msg(format!("{id} is {}, not ready", state.name())));
+            match state {
+                State::Ready => {}
+                State::Claimed => {
+                    return Err(Error::AlreadyClaimed { task: id });
+                }
+                State::Blocked | State::Done => return Err(Error::NotReady { task: id, state }),
             }
             let path = self.workspace_path(&id);
             self.jj(&[
@@ -111,9 +112,9 @@ impl Jeans {
     /// Squashes a task's workspace in, puts MESSAGE above its spec, and
     /// moves it under the done node.
     pub(crate) fn done(&self, rev: &str, message: Option<&str>) -> Result<String> {
-        let message = message.filter(|m| !m.trim().is_empty()).ok_or_else(|| {
-            Error::msg("done needs -m MESSAGE, a commit message for the finished work")
-        })?;
+        let message = message
+            .filter(|m| !m.trim().is_empty())
+            .ok_or(Error::MissingMessage)?;
         self.finish(rev, |id| self.integrate_finished(id, message))
     }
 
@@ -125,9 +126,9 @@ impl Jeans {
     fn integrate_finished(&self, id: &str, message: &str) -> Result<()> {
         let conflicted = self.tasks()?.into_iter().any(|t| t.id == id && t.conflict);
         if conflicted {
-            return Err(Error::msg(format!(
-                "{id} has conflicts; resolve them in its workspace first"
-            )));
+            return Err(Error::TaskConflicted {
+                task: id.to_owned(),
+            });
         }
 
         let goal_ids = self.log_ids(&self.goal_revset)?;
@@ -188,7 +189,7 @@ impl Jeans {
             let id = self.resolve(rev)?;
             let ws = self.workspace_path(&id);
             if !self.claimed()?.contains(&id) {
-                return Err(Error::msg(format!("{id} isn't claimed")));
+                return Err(Error::NotClaimed { task: id });
             }
 
             self.jj_in(&ws, &["workspace", "update-stale"])?;
@@ -203,9 +204,7 @@ impl Jeans {
             let wc = self.jj_in(&ws, &wc_args)?;
             let (empty, conflict) = wc.stdout.split_once(' ').unwrap_or_default();
             if conflict == "true" {
-                return Err(Error::msg(format!(
-                    "the working copy in {ws} has conflicts; resolve them first"
-                )));
+                return Err(Error::WorkspaceConflicted { workspace: ws });
             }
             if empty != "true" {
                 self.jj_in(&ws, &["squash", "--from", "@", "--into", &id, "-u"])?;
@@ -242,10 +241,10 @@ impl Jeans {
         if above.is_empty() {
             return Ok(());
         }
-        Err(Error::msg(format!(
-            "{id} has claimed tasks above it ({}); describing it would strand their workspaces",
-            above.join(", ")
-        )))
+        Err(Error::ClaimedAbove {
+            task: id.to_owned(),
+            claimed: Names(above),
+        })
     }
 
     /// A claimed task's scope belongs to the developer on it, who runs jeans
@@ -261,15 +260,16 @@ impl Jeans {
             if allowed.iter().any(|a| a == id) {
                 return Ok(());
             }
-            return Err(Error::msg(format!(
-                "{id} is outside your task {current}; report it to the stakeholder instead"
-            )));
+            return Err(Error::OutsideScope {
+                task: id.to_owned(),
+                current,
+            });
         }
         if self.claimed()?.iter().any(|c| c == id) {
-            return Err(Error::msg(format!(
-                "{id} is claimed; only the developer in {} can change it",
-                self.workspace_path(id)
-            )));
+            return Err(Error::ClaimedElsewhere {
+                task: id.to_owned(),
+                workspace: self.workspace_path(id),
+            });
         }
         Ok(())
     }
@@ -390,7 +390,9 @@ impl Jeans {
             .into_iter()
             .find(|t| t.id == id)
             .map(|t| t.state)
-            .ok_or_else(|| Error::msg(format!("{id} isn't a task")))
+            .ok_or_else(|| Error::NotATask {
+                task: id.to_owned(),
+            })
     }
 
     /// Runs WORK holding the home directory's lock, so concurrent jeans

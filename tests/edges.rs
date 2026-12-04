@@ -18,10 +18,9 @@ use support::sorted;
 #[test]
 fn an_uninitialized_repo_says_to_run_init() {
     let s = Sandbox::bare("repo");
-    assert_eq!(
-        s.jeans_fails(["ready"]),
-        "jeans: jeans.main isn't set; run `jeans init` in the repository first"
-    );
+    let err = s.jeans_fails(["ready"]);
+    assert!(err.contains("jeans.main isn't set"), "{err}");
+    assert!(err.contains("run `jeans init`"), "{err}");
 }
 
 #[test]
@@ -54,9 +53,9 @@ fn a_goal_from_an_older_jeans_is_refused() {
 fn a_team_size_must_be_a_number() {
     let s = Sandbox::new();
     s.sh(["config", "set", "--repo", "jeans.team-size", "lots"]);
-    assert_eq!(
-        s.jeans_fails(["team-size"]),
-        "jeans: jeans.team-size is lots, not a number"
+    assert!(
+        s.jeans_fails(["team-size"])
+            .contains("jeans.team-size is lots, not a number")
     );
 }
 
@@ -65,14 +64,13 @@ fn a_finished_goal_leaves_nothing_to_add_to() {
     let s = Sandbox::new();
     s.claim(&s.goal);
     s.finish(&s.goal);
-    assert_eq!(
-        s.jeans_fails(["add", "A"]),
-        "jeans: there's no goal to add to; run `jeans init` first"
-    );
     assert!(
-        s.jeans_fails(["ready", "--goal", "nope"])
-            .ends_with("the goals are none")
+        s.jeans_fails(["add", "A"])
+            .contains("there's no goal to add to")
     );
+    let err = s.jeans_fails(["ready", "--goal", "nope"]);
+    assert!(err.contains("there's no goal named nope"), "{err}");
+    assert!(err.contains("the goals are none"), "{err}");
 }
 
 #[test]
@@ -81,10 +79,17 @@ fn revsets_must_name_one_task() {
     s.jeans(["add", "A"]);
     assert!(s.jeans_fails(["show", "all()"]).contains("resolves to"));
     assert!(s.jeans_fails(["show", "nope("]).contains("failed:"));
-    assert!(s.jeans_fails(["show", "root()"]).ends_with("isn't a task"));
-    assert!(s.jeans_fails(["tree", "root()"]).ends_with("isn't a task"));
-    assert!(s.jeans_fails(["show", "@"]).ends_with("isn't a task"));
-    assert!(s.jeans_fails(["log", "under"]).contains("need TASK"));
+    assert!(s.jeans_fails(["show", "root()"]).contains("isn't a task"));
+    assert!(s.jeans_fails(["tree", "root()"]).contains("isn't a task"));
+    assert!(s.jeans_fails(["show", "@"]).contains("isn't a task"));
+    assert!(
+        s.jeans_fails(["log", "under"])
+            .contains("log under needs TASK")
+    );
+    assert!(
+        s.jeans_fails(["log", "path"])
+            .contains("log path needs TASK")
+    );
 }
 
 #[test]
@@ -131,7 +136,7 @@ fn a_task_feeding_two_goals_needs_goal() {
     s.jeans(["add", "B", "--goal", "other", "--after", &a]);
     assert!(
         s.jeans_fails(["show", &a])
-            .contains("feeds goals other, thing; pick one with --goal NAME")
+            .contains("feeds goals other, thing")
     );
     assert_eq!(
         s.jeans(["show", &a, "--goal", "thing"]).lines().next(),
@@ -143,9 +148,9 @@ fn a_task_feeding_two_goals_needs_goal() {
 fn only_a_claimed_task_can_be_released() {
     let s = Sandbox::new();
     let a = s.jeans(["add", "A"]);
-    assert_eq!(
-        s.jeans_fails(["release", &a]),
-        format!("jeans: {a} isn't claimed")
+    assert!(
+        s.jeans_fails(["release", &a])
+            .contains(&format!("{a} isn't claimed"))
     );
 }
 
@@ -173,7 +178,7 @@ fn a_conflicted_workspace_must_be_resolved_before_finishing() {
 
     assert!(
         s.jeans_fails(["done", &a, "-m", "A"])
-            .contains("has conflicts; resolve them first")
+            .contains("has conflicts")
     );
 }
 
@@ -235,8 +240,8 @@ fn a_task_left_conflicted_under_its_workspace_cant_be_done() {
     let ws = s.claim(&resolution);
     fs_err::write(ws.join("same.txt"), "both\n").unwrap();
     s.sh_in(&ws, ["commit", "-m", "resolve"]);
-    assert_eq!(
-        s.jeans_fails(["done", &resolution, "-m", "resolve"]),
-        format!("jeans: {resolution} has conflicts; resolve them in its workspace first")
+    assert!(
+        s.jeans_fails(["done", &resolution, "-m", "resolve"])
+            .contains(&format!("{resolution} has conflicts"))
     );
 }

@@ -52,10 +52,14 @@ impl Jeans {
             Some("open") => ids_in(&|s| s != State::Done),
             Some("under") => format!(
                 "::{} & ({})",
-                self.resolve_view_task(task)?,
+                self.resolve_view_task("under", task)?,
                 self.tasks_revset
             ),
-            Some("path") => format!("{}::{}", self.resolve_view_task(task)?, self.goal_revset),
+            Some("path") => format!(
+                "{}::{}",
+                self.resolve_view_task("path", task)?,
+                self.goal_revset
+            ),
             Some(view) => match STATES.into_iter().find(|s| s.name() == view) {
                 Some(state) => ids_in(&|s| s == state),
                 None => format!("({view}) & ({})", self.tasks_revset),
@@ -188,8 +192,8 @@ impl Jeans {
         ))
     }
 
-    fn resolve_view_task(&self, task: Option<&str>) -> Result<String> {
-        self.resolve(task.ok_or_else(|| Error::msg("log under and log path need TASK"))?)
+    fn resolve_view_task(&self, view: &'static str, task: Option<&str>) -> Result<String> {
+        self.resolve(task.ok_or(Error::MissingViewTask { view })?)
     }
 
     /// Follows each task ID in jj's log output with the task's state.
@@ -270,10 +274,9 @@ impl<'a> Tree<'a> {
     }
 
     fn task(&self, id: &str) -> Result<&'a Task> {
-        self.by_id
-            .get(id)
-            .copied()
-            .ok_or_else(|| Error::msg(format!("{id} isn't a task")))
+        self.by_id.get(id).copied().ok_or_else(|| Error::NotATask {
+            task: id.to_owned(),
+        })
     }
 
     fn subtasks(&self, task: &Task) -> Vec<String> {

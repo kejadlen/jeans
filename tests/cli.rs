@@ -86,14 +86,14 @@ fn an_unknown_command_is_a_usage_error() {
 #[test]
 fn commands_name_their_missing_arguments() {
     let s = Sandbox::new();
-    assert!(s.jeans_fails(["show"]).contains("<TASK>"));
-    assert!(s.jeans_fails(["init", "--goal", "x"]).contains("<TITLE>"));
+    assert!(s.usage_error(["show"]).contains("<TASK>"));
+    assert!(s.usage_error(["init", "--goal", "x"]).contains("<TITLE>"));
     assert!(
-        s.jeans_fails(["describe", &s.goal])
+        s.usage_error(["describe", &s.goal])
             .contains("--message <MESSAGE>")
     );
     assert!(
-        s.jeans_fails(["tree", "--depth"])
+        s.usage_error(["tree", "--depth"])
             .contains("a value is required for '--depth <N>'")
     );
 }
@@ -126,9 +126,9 @@ fn guide_prints_the_embedded_guide() {
 #[test]
 fn guide_rejects_an_unknown_name() {
     let s = Sandbox::new();
-    assert!(s.jeans_fails(["guide"]).contains("<ROLE>"));
+    assert!(s.usage_error(["guide"]).contains("<ROLE>"));
     assert!(
-        s.jeans_fails(["guide", "nobody"])
+        s.usage_error(["guide", "nobody"])
             .contains("[possible values: stakeholder, developer]")
     );
 }

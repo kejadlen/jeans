@@ -1,3 +1,5 @@
-fn main() -> std::process::ExitCode {
-    jeans::run(std::env::args_os())
+fn main() -> miette::Result<()> {
+    miette::set_panic_hook();
+    jeans::run(std::env::args_os())?;
+    Ok(())
 }

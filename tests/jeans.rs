@@ -208,10 +208,9 @@ fn claim_work_done() {
     let ws = s.claim(&a);
     assert!(s.jeans(["show", &a]).contains("claimed"));
     assert!(!s.jeans(["ready"]).contains(&a));
-    assert_eq!(
-        s.jeans_fails(["claim", &a]),
-        format!("jeans: {a} is claimed, not ready")
-    );
+    let err = s.jeans_fails(["claim", &a]);
+    assert!(err.contains(&format!("{a} is claimed, not ready")), "{err}");
+    assert!(err.contains("jeans release"), "{err}");
 
     fs_err::write(ws.join("a.txt"), "hello\n").unwrap();
     s.finish(&a);
@@ -361,11 +360,11 @@ fn goals_keep_their_own_tasks() {
     );
     assert!(
         s.jeans_fails(["ready"])
-            .contains("has goals other, thing; pick one with --goal NAME")
+            .contains("this repo has goals other, thing")
     );
     assert!(
         s.jeans_fails(["ready", "--goal", "nope"])
-            .contains("no goal named nope; the goals are other, thing")
+            .contains("the goals are other, thing")
     );
 
     let a = s.jeans(["add", "A", "--goal", "thing"]);
@@ -665,12 +664,12 @@ fn watch_redraws_when_the_graph_changes() {
     board.interrupt();
 
     assert!(
-        s.jeans_fails(["watch", "log"])
+        s.usage_error(["watch", "log"])
             .contains("[possible values: tree, board]")
     );
     assert!(
         s.jeans_fails(["watch", "tree", "root()"])
-            .ends_with("isn't a task")
+            .contains("isn't a task")
     );
 }
 

@@ -22,16 +22,14 @@ pub(crate) struct Init<'a> {
 
 /// Makes the goal commit and its done node, and returns the goal's change ID.
 pub(crate) fn init(init: &Init<'_>) -> Result<String> {
-    let goal = init.goal.filter(|g| is_goal_name(g)).ok_or_else(|| {
-        Error::msg("init needs --goal NAME, made of letters, digits, '.', '_', and '-'")
-    })?;
+    let goal = goal_name(init.goal)?;
 
     let root = Utf8PathBuf::from(jj(None, true, &["root"])?.stdout.trim());
     let run = |args: &[&str]| jj(Some(&root), true, args);
     if goals(&root, true)?.iter().any(|g| g == goal) {
-        return Err(Error::msg(format!(
-            "this repo already has a goal named {goal}"
-        )));
+        return Err(Error::GoalExists {
+            goal: goal.to_owned(),
+        });
     }
 
     let home = match init.home {
@@ -94,9 +92,9 @@ pub(crate) fn goals(repo: &Utf8Path, snapshot: bool) -> Result<Vec<String>> {
 pub(crate) fn created_id(stderr: &str, repo: &Utf8Path, snapshot: bool) -> Result<String> {
     let Some(short) = created_commit(stderr) else {
         // cov-excl-start
-        return Err(Error::msg(format!(
-            "couldn't find the new commit in:\n{stderr}"
-        )));
+        return Err(Error::NoCreatedCommit {
+            stderr: stderr.to_owned(),
+        });
         // cov-excl-stop
     };
     let args = ["log", "--no-graph", "-r", short, "-T", "change_id"];
@@ -130,6 +128,17 @@ fn integration_node(root: &Utf8Path) -> Result<String> {
     Ok(format!("{}@", workspace.stdout.trim()))
 }
 
+fn goal_name(goal: Option<&str>) -> Result<&str> {
+    let name = goal.ok_or(Error::MissingGoalName)?;
+    if is_goal_name(name) {
+        Ok(name)
+    } else {
+        Err(Error::InvalidGoalName {
+            name: name.to_owned(),
+        })
+    }
+}
+
 /// Letters, digits, '.', '_', and '-', starting with a letter or digit.
 fn is_goal_name(name: &str) -> bool {
     let mut chars = name.chars();
@@ -147,5 +156,15 @@ mod tests {
         assert!(!is_goal_name(""));
         assert!(!is_goal_name("-a"));
         assert!(!is_goal_name("a/b"));
+    }
+
+    #[test]
+    fn init_needs_a_valid_goal_name() {
+        assert_eq!(goal_name(Some("g")).unwrap(), "g");
+        assert!(matches!(goal_name(None), Err(Error::MissingGoalName)));
+        assert!(matches!(
+            goal_name(Some("a/b")),
+            Err(Error::InvalidGoalName { name }) if name == "a/b"
+        ));
     }
 }

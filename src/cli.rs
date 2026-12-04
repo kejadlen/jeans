@@ -1,7 +1,6 @@
 use std::ffi::OsString;
 use std::io::IsTerminal as _;
 use std::io::Write;
-use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -18,18 +17,12 @@ use crate::guide;
 use crate::init::Init;
 use crate::init::init;
 
-/// Parses ARGS (starting with the program name), runs the command, and
-/// returns the exit status. Usage errors and `--help` exit through clap.
-pub fn run(args: impl IntoIterator<Item = OsString>) -> ExitCode {
+/// Parses ARGS (starting with the program name) and runs the command.
+/// Usage errors and `--help` exit through clap.
+pub fn run(args: impl IntoIterator<Item = OsString>) -> Result<()> {
     let cli = Cli::parse_from(args);
     let stdout = std::io::stdout();
-    match cli.run(&mut stdout.lock()) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("jeans: {e}");
-            ExitCode::FAILURE
-        }
-    }
+    cli.run(&mut stdout.lock())
 }
 
 /// Track a team of agents' work as tasks in the jj commit graph.
@@ -44,7 +37,13 @@ pub struct Cli {
     pub goal: Option<String>,
 
     /// When to color output [default: auto].
-    #[arg(long, global = true, value_enum, value_name = "WHEN")]
+    #[arg(
+        long,
+        global = true,
+        value_enum,
+        value_name = "WHEN",
+        allow_hyphen_values = true
+    )]
     pub color: Option<ColorWhen>,
 
     #[command(subcommand)]

@@ -11,6 +11,7 @@ path = "src/bin/jeans/main.rs"
 camino = "*"
 clap = { version = "*", features = ["derive"] }
 fs-err = "*"
+miette = { version = "*", features = ["fancy"] }
 signal-hook = "*"
 thiserror = "*"
 

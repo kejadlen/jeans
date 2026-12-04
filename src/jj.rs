@@ -19,11 +19,10 @@ pub(crate) fn jj(repo: Option<&Utf8Path>, snapshot: bool, args: &[&str]) -> Resu
     if success {
         Ok(output)
     } else {
-        Err(Error::msg(format!(
-            "{flags}{} failed:\n{}",
-            args.join(" "),
-            output.stderr
-        )))
+        Err(Error::Jj {
+            command: format!("{flags}{}", args.join(" ")),
+            stderr: output.stderr,
+        })
     }
 }
 

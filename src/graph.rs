@@ -3,6 +3,7 @@ use camino::Utf8PathBuf;
 use std::collections::HashSet;
 
 use crate::Error;
+use crate::Names;
 use crate::Result;
 use crate::color::Paint;
 use crate::color::paint;
@@ -43,8 +44,9 @@ pub(crate) struct Task {
     pub(crate) state: State,
 }
 
+/// Where a task stands: free to claim, being worked, waiting on others, or finished.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum State {
+pub enum State {
     Ready,
     Claimed,
     Blocked,
@@ -52,6 +54,12 @@ pub(crate) enum State {
 }
 
 pub(crate) const STATES: [State; 4] = [State::Ready, State::Claimed, State::Blocked, State::Done];
+
+impl std::fmt::Display for State {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
 
 impl State {
     pub(crate) fn name(self) -> &'static str {
@@ -97,10 +105,7 @@ impl Jeans {
             tasks_revset: String::new(),
         };
         if jeans.legacy()? {
-            return Err(Error::msg(format!(
-                "{LEGACY_GOAL} is a goal from an older jeans; \
-                 see \"Upgrading a goal from before named goals\" in the README"
-            )));
+            return Err(Error::LegacyGoal);
         }
         jeans.integrate = jeans.config("jeans.integrate")?;
         jeans.goal = jeans.pick_goal(goal, hint)?;
@@ -116,9 +121,7 @@ impl Jeans {
     }
 
     pub(crate) fn team_size(&self) -> Result<i64> {
-        let size = self.config("jeans.team-size")?;
-        size.parse()
-            .map_err(|_| Error::msg(format!("jeans.team-size is {size}, not a number")))
+        parse_team_size(self.config("jeans.team-size")?)
     }
 
     /// Every task in jj log order, each with its state.
@@ -209,10 +212,10 @@ impl Jeans {
         let out = self.jj(&["log", "--no-graph", "-r", rev, "-T", r#"change_id ++ "\n""#])?;
         match out.lines().collect::<Vec<_>>().as_slice() {
             [id] => Ok((*id).to_owned()),
-            ids => Err(Error::msg(format!(
-                "{rev} resolves to {} commits",
-                ids.len()
-            ))),
+            ids => Err(Error::NotOneCommit {
+                rev: rev.to_owned(),
+                count: ids.len(),
+            }),
         }
     }
 
@@ -285,10 +288,10 @@ impl Jeans {
         let names = goals(&self.main, self.snapshot)?;
         if let Some(name) = name {
             if !names.iter().any(|n| n == name) {
-                return Err(Error::msg(format!(
-                    "there's no goal named {name}; the goals are {}",
-                    list(&names)
-                )));
+                return Err(Error::UnknownGoal {
+                    goal: name.to_owned(),
+                    goals: Names(names),
+                });
             }
             return Ok(Some(name.to_owned()));
         }
@@ -306,21 +309,19 @@ impl Jeans {
                 }
             }
             if owners.len() > 1 {
-                return Err(Error::msg(format!(
-                    "{} feeds goals {}; pick one with --goal NAME",
-                    short(task, 8),
-                    list(&owners)
-                )));
+                return Err(Error::TaskFeedsGoals {
+                    task: short(task, 8).to_owned(),
+                    goals: Names(owners),
+                });
             }
             if let Some(owner) = owners.pop() {
                 return Ok(Some(owner));
             }
         }
         if names.len() > 1 {
-            return Err(Error::msg(format!(
-                "this repo has goals {}; pick one with --goal NAME",
-                list(&names)
-            )));
+            return Err(Error::AmbiguousGoal {
+                goals: Names(names),
+            });
         }
         Ok(names.into_iter().next())
     }
@@ -337,9 +338,9 @@ pub(crate) fn ids_revset(ids: &[&str]) -> String {
 fn config(repo: Option<&Utf8Path>, snapshot: bool, key: &str) -> Result<String> {
     match jj::jj(repo, snapshot, &["config", "get", key]) {
         Ok(out) => Ok(out.stdout.trim().to_owned()),
-        Err(_) => Err(Error::msg(format!(
-            "{key} isn't set; run `jeans init` in the repository first"
-        ))),
+        Err(_) => Err(Error::NotInitialized {
+            key: key.to_owned(),
+        }),
     }
 }
 
@@ -351,10 +352,20 @@ fn goal_heads(name: &str) -> String {
     )
 }
 
-fn list(names: &[String]) -> String {
-    if names.is_empty() {
-        "none".to_owned()
-    } else {
-        names.join(", ")
+fn parse_team_size(value: String) -> Result<i64> {
+    value.parse().map_err(|_| Error::TeamSize { value })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_team_size_parses_as_a_number() {
+        assert_eq!(parse_team_size("4".to_owned()).unwrap(), 4);
+        assert!(matches!(
+            parse_team_size("lots".to_owned()),
+            Err(Error::TeamSize { value }) if value == "lots"
+        ));
     }
 }
