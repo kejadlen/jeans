@@ -1,4 +1,4 @@
-//! Cases the Ruby suite doesn't cover: setup errors, odd revsets, and the
+//! Setup errors, odd revsets, and the
 //! less common paths through done.
 
 #![allow(
@@ -13,6 +13,7 @@ mod support;
 use support::DONE;
 use support::Sandbox;
 use support::ids_in;
+use support::sorted;
 
 #[test]
 fn an_uninitialized_repo_says_to_run_init() {
@@ -197,11 +198,9 @@ fn a_new_task_under_a_conflicted_resolution_adds_no_second_one() {
             .unwrap()
             .contains("added resolution task")
     );
-    let mut parents = s.parents(DONE);
-    parents.sort();
-    let mut expected = vec![resolution[0].clone(), c];
-    expected.sort();
-    assert_eq!(parents, expected);
+    let expected = sorted(vec![resolution[0].clone(), c]);
+    assert_eq!(sorted(s.parents(DONE)), expected);
+    assert_eq!(sorted(s.parents(&s.goal)), expected);
 }
 
 #[test]

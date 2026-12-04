@@ -17,7 +17,11 @@ Do the work in the workspace and check it: run the tests, the build, or
 whatever the description asks for. The stakeholder checks only the finished
 goal's behavior and never reads the code, so your tests are the code's only
 review. Then write a commit message for the work
-with the `describing-changes` skill, trailers included, and run
+with the `describing-changes` skill, trailers included. Beyond its title, the
+body records the decisions and tradeoffs you made: what you chose, what you
+ruled out, and why. That overrides the skill's default of no body, because
+the stakeholder never reads the code and the commit is the only record of
+those choices. Run
 `jeans done <task> -m "<message>"`. That squashes your work into the task
 commit, puts your message above the task's spec, which it keeps under a
 `Task:` line, marks the task done, and removes the workspace.
@@ -27,6 +31,9 @@ fit together, resolve any conflicts jj reports, and check the whole. A task
 titled "Resolve conflicts between ..." is the same job: its parents are
 finished tasks that conflict when merged, and the description lists the
 files.
+
+When you add subtasks, `jeans add` without `--after` bases the new task on the
+finished work, or on trunk when nothing is finished yet.
 
 ## The task is bigger than one commit
 
