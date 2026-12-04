@@ -28,5 +28,7 @@ pub use color::color_enabled;
 pub use error::Error;
 pub use error::Result;
 pub use guides::guide;
+pub use message::created_commit;
 pub use message::finished_message;
+pub use message::short;
 pub use usage::USAGE;

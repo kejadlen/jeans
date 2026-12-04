@@ -49,7 +49,7 @@ pub struct Opts {
 }
 
 fn dispatch(args: Vec<OsString>, out: &mut impl Write) -> Result<Exit> {
-    let mut args = args
+    let args = args
         .into_iter()
         .map(|arg| {
             arg.into_string()
@@ -57,8 +57,12 @@ fn dispatch(args: Vec<OsString>, out: &mut impl Write) -> Result<Exit> {
         })
         .collect::<Result<Vec<_>>>()?
         .into_iter();
-    let command = args.next().unwrap_or_default();
-    let (opts, args) = parse(args)?;
+    let (opts, mut args) = parse(args)?;
+    let command = if args.is_empty() {
+        String::new()
+    } else {
+        args.remove(0)
+    };
     let color = color_enabled(
         opts.color.as_deref().unwrap_or("auto"),
         std::io::stdout().is_terminal(),
@@ -68,7 +72,6 @@ fn dispatch(args: Vec<OsString>, out: &mut impl Write) -> Result<Exit> {
     let jeans = |hint: Option<&str>| Jeans::new(color, true, goal, hint);
     let arg = |i: usize| args.get(i).map(String::as_str);
     let required = |what: &str| arg(0).ok_or_else(|| Error::msg(format!("{command} needs {what}")));
-    // Past the end of --depth's range, nothing is deep enough to collapse.
     let depth = opts.depth.and_then(|d| usize::try_from(d).ok());
 
     match command.as_str() {
@@ -178,11 +181,11 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<(Opts, Vec<String
         let invalid = || Error::msg(format!("invalid argument: {flag} {value}"));
         match flag.as_str() {
             "-m" => opts.body = Some(value),
-            "--team" => opts.team = Some(value.parse().map_err(|_| invalid())?),
+            "--team" => opts.team = Some(parse_at_least(&value, 1, &flag)?),
             "--home" => opts.home = Some(value),
             "--before" => opts.before = Some(value),
             "--after" => opts.after.push(value),
-            "--depth" => opts.depth = Some(value.parse().map_err(|_| invalid())?),
+            "--depth" => opts.depth = Some(parse_at_least(&value, 0, &flag)?),
             "--color" if ["always", "never", "auto"].contains(&value.as_str()) => {
                 opts.color = Some(value);
             }
@@ -191,6 +194,15 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<(Opts, Vec<String
         }
     }
     Ok((opts, positional))
+}
+
+fn parse_at_least(value: &str, min: i64, flag: &str) -> Result<i64> {
+    let invalid = |why: &str| Error::msg(format!("invalid argument: {flag} {value}{why}"));
+    let n: i64 = value.parse().map_err(|_| invalid(""))?;
+    if n < min {
+        return Err(invalid(&format!(" (must be at least {min})")));
+    }
+    Ok(n)
 }
 
 /// Prints TEXT and a newline, unless TEXT already ends with one.

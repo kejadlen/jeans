@@ -229,12 +229,12 @@ fn parse_reads_flags_in_any_order_and_spelling(tc: TestCase) {
                 model.body = Some(v);
             }
             2 => {
-                let v = tc.draw(gs::integers::<i64>());
+                let v = tc.draw(gs::integers::<i64>().min_value(1));
                 args.extend(spell(&tc, "--team", &v.to_string()));
                 model.team = Some(v);
             }
             3 => {
-                let v = tc.draw(gs::integers::<i64>());
+                let v = tc.draw(gs::integers::<i64>().min_value(0));
                 args.extend(spell(&tc, "--depth", &v.to_string()));
                 model.depth = Some(v);
             }
