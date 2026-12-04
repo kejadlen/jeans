@@ -52,3 +52,27 @@ fn arguments_must_be_utf8() {
             .contains("isn't UTF-8")
     );
 }
+
+#[test]
+fn guide_prints_the_embedded_guide() {
+    let s = Sandbox::new();
+    for name in ["stakeholder", "developer"] {
+        let out = s.run_in(&s.repo, ["guide", name]);
+        assert!(out.status.success());
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap(),
+            jeans::guide(name).unwrap()
+        );
+    }
+}
+
+#[test]
+fn guide_rejects_an_unknown_name() {
+    let s = Sandbox::new();
+    for args in [&["guide"][..], &["guide", "nobody"][..]] {
+        assert_eq!(
+            s.jeans_fails(args),
+            "jeans: guide needs stakeholder or developer"
+        );
+    }
+}

@@ -23,6 +23,7 @@ usage: jeans <command> [args] [--goal NAME] [--color WHEN]
                                                    task's description, mark done, drop it
   release TASK                                   squash the workspace in and drop it, not done
   team-size                                      how many developers may run at once
+  guide stakeholder|developer                    print the stakeholder's or developer's guide
 
 --goal NAME picks the goal. Without it, a command uses the goal its TASK
 feeds, then the goal the current workspace's task feeds, then the repo's
@@ -53,6 +54,7 @@ mod tests {
             "done",
             "release",
             "team-size",
+            "guide",
         ] {
             assert!(
                 USAGE.contains(&format!("\n  {command}")),

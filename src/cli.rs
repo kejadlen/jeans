@@ -128,6 +128,12 @@ fn dispatch(args: Vec<OsString>, out: &mut impl Write) -> Result<Exit> {
             puts(out, &jeans(Some(task))?.release(task)?)?;
         }
         "team-size" => puts(out, &jeans(None)?.team_size()?.to_string())?,
+        "guide" => {
+            let text = arg(0)
+                .and_then(crate::guide)
+                .ok_or_else(|| Error::msg("guide needs stakeholder or developer"))?;
+            write!(out, "{text}")?;
+        }
         _ => return Ok(Exit::Usage),
     }
     Ok(Exit::Success)

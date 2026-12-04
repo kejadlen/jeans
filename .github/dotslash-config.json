@@ -1,0 +1,20 @@
+{
+  "outputs": {
+    "jeans": {
+      "platforms": {
+        "macos-aarch64": {
+          "regex": "^jeans-aarch64-apple-darwin\\.tar\\.gz$",
+          "path": "jeans"
+        },
+        "linux-aarch64": {
+          "regex": "^jeans-aarch64-unknown-linux-gnu\\.tar\\.gz$",
+          "path": "jeans"
+        },
+        "linux-x86_64": {
+          "regex": "^jeans-x86_64-unknown-linux-gnu\\.tar\\.gz$",
+          "path": "jeans"
+        }
+      }
+    }
+  }
+}

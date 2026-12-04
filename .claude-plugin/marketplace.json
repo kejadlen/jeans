@@ -1,0 +1,13 @@
+{
+  "name": "jeans",
+  "owner": {
+    "name": "Alpha Chen"
+  },
+  "plugins": [
+    {
+      "name": "jeans",
+      "source": "./",
+      "description": "Use the jj commit graph as a task tracker — a stakeholder session runs a team of developer subagents up a tree of task commits"
+    }
+  ]
+}
