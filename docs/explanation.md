@@ -46,6 +46,15 @@ developer resolves the conflict there if it reaches them. When a resolution
 task would feed nothing, because a later task integrated the same work first,
 `jeans` abandons it unless a developer is already on it.
 
+`jeans` recognizes a resolution task by the `Jeans-Resolution: true` trailer
+it writes when it creates one, not by where the commit sits. A finished goal
+left under another goal's done node has the same shape as a resolution task
+that feeds nothing, and abandoning it would take its bookmarks with it. The
+trailer survives the rewrites: `jeans done` moves it from the spec to the
+finished message's trailers, and `jeans describe` puts it back if a new
+description leaves it out. A resolution task from a jeans that predates the
+trailer is never abandoned automatically.
+
 When finished work conflicts only with the integration node's other parents,
 the conflict isn't between tasks, so `jeans done` warns and adds no task.
 

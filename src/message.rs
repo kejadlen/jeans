@@ -6,17 +6,64 @@ pub(crate) fn message(title: &str, body: Option<&str>) -> String {
     }
 }
 
+/// The trailer jeans gives the resolution tasks it creates. It marks them
+/// by origin, since a finished goal or any other commit under the done node
+/// can have a resolution task's shape.
+pub(crate) const RESOLUTION_MARK: &str = "Jeans-Resolution: true";
+
+/// Matches the descriptions that carry the resolution mark.
+pub(crate) const RESOLUTION_REVSET: &str = r#"description(regex:"(?m)^Jeans-Resolution: true$")"#;
+
+pub(crate) fn has_resolution_mark(description: &str) -> bool {
+    description
+        .lines()
+        .any(|line| line.trim_end() == RESOLUTION_MARK)
+}
+
+/// MESSAGE with the resolution mark among its trailers.
+pub(crate) fn with_resolution_mark(message: &str) -> String {
+    let message = message.replace("\r\n", "\n");
+    if has_resolution_mark(&message) {
+        return message;
+    }
+    let mut paragraphs = paragraphs(message.trim());
+    match paragraphs.as_mut_slice() {
+        [_, .., last] if is_trailers(last) => {
+            last.push('\n');
+            last.push_str(RESOLUTION_MARK);
+        }
+        _ => paragraphs.push(RESOLUTION_MARK.to_owned()),
+    }
+    paragraphs.join("\n\n")
+}
+
 /// The finished task's description. The commit message leads and its
 /// trailers stay last, so they still parse as trailers, with the task's
-/// spec kept between them under a `Task:` line.
+/// spec kept between them under a `Task:` line. A resolution mark in the
+/// spec moves to the trailers, so the task stays marked.
 pub fn finished_message(message: &str, spec: &str) -> String {
     let message = message.replace("\r\n", "\n");
     let spec = spec.replace("\r\n", "\n");
     let mut paragraphs = paragraphs(message.trim());
-    let trailers = match paragraphs.as_slice() {
+    let mut trailers = match paragraphs.as_slice() {
         [_, .., last] if is_trailers(last) => paragraphs.pop(),
         _ => None,
     };
+    let spec_marked = has_resolution_mark(&spec);
+    let spec: String = if spec_marked {
+        spec.lines()
+            .filter(|line| line.trim_end() != RESOLUTION_MARK)
+            .map(|line| format!("{line}\n"))
+            .collect()
+    } else {
+        spec
+    };
+    if spec_marked && !has_resolution_mark(&message) {
+        trailers = Some(match trailers {
+            Some(trailers) => format!("{trailers}\n{RESOLUTION_MARK}"),
+            None => RESOLUTION_MARK.to_owned(),
+        });
+    }
     let spec = spec.trim();
     let (title, body) = spec.split_once('\n').unwrap_or((spec, ""));
     // Only blank lines go: the first body line's indentation is content.
@@ -165,6 +212,32 @@ mod tests {
         assert!(!is_trailer("Key:  value"));
         assert!(!is_continuation("text"));
         assert!(!is_continuation("   "));
+    }
+
+    #[test]
+    fn the_resolution_mark_joins_the_trailers() {
+        assert_eq!(with_resolution_mark("T"), format!("T\n\n{RESOLUTION_MARK}"));
+        assert_eq!(
+            with_resolution_mark("T\n\nKey: value\n"),
+            format!("T\n\nKey: value\n{RESOLUTION_MARK}")
+        );
+        let marked = with_resolution_mark("T");
+        assert_eq!(with_resolution_mark(&marked), marked);
+    }
+
+    #[test]
+    fn finished_message_keeps_the_resolution_mark() {
+        let spec = with_resolution_mark("Resolve\n\nThese conflict.");
+        assert_eq!(
+            finished_message("resolve it\n\nAssisted-by: Claude", &spec),
+            format!(
+                "resolve it\n\nTask: Resolve\n\n  These conflict.\n\nAssisted-by: Claude\n{RESOLUTION_MARK}"
+            )
+        );
+        assert_eq!(
+            finished_message("resolve it", &spec),
+            format!("resolve it\n\nTask: Resolve\n\n  These conflict.\n\n{RESOLUTION_MARK}")
+        );
     }
 
     #[test]
