@@ -58,10 +58,10 @@ impl Jeans {
     }
 
     /// An outline with the goal at the root, followed by any resolution
-    /// tasks under the done node. Each task sits under the tasks it feeds. A
-    /// task feeding more than one other task is printed once and referenced
-    /// after. Everything feeding a done task is done too, so its subtree
-    /// collapses to a count.
+    /// tasks under the done node that feed no other task. Each task sits under
+    /// the tasks it feeds. A task feeding more than one other task is printed
+    /// once and referenced after. Everything feeding a done task is done too,
+    /// so its subtree collapses to a count.
     pub(crate) fn tree(&self, root: Option<&str>, depth: Option<usize>) -> Result<String> {
         let tasks = self.tasks()?;
         let roots = match root {

@@ -353,11 +353,15 @@ fn works_from_inside_a_workspace() {
 #[test]
 fn integration_supersedes_an_untaken_resolution_task() {
     let s = Sandbox::new();
-    for task in [s.jeans(["add", "A"]), s.jeans(["add", "B"])] {
-        fs_err::write(s.claim(&task).join("same.txt"), format!("{task}\n")).unwrap();
-        s.finish(&task);
+    let a = s.jeans(["add", "A"]);
+    let b = s.jeans(["add", "B"]);
+    for task in [&a, &b] {
+        fs_err::write(s.claim(task).join("same.txt"), format!("{task}\n")).unwrap();
+        s.finish(task);
     }
     let resolution = s.parents(DONE).remove(0);
+    // An older jeans left the goal on the conflicting tasks.
+    s.sh(["rebase", "-s", &s.goal, "-o", &a, "-o", &b]);
 
     fs_err::write(s.claim(&s.goal).join("same.txt"), "both\n").unwrap();
     s.finish(&s.goal);
@@ -397,25 +401,31 @@ fn conflicts_in_the_done_node_get_a_resolution_task() {
             || description.starts_with("Resolve conflicts between B, A\n"),
         "{description}"
     );
-    assert_eq!(
-        sorted(s.ready()),
-        sorted(vec![s.goal.clone(), resolution.clone()])
-    );
+    assert_eq!(s.parents(&s.goal), std::slice::from_ref(&resolution));
+    assert_eq!(s.ready(), std::slice::from_ref(&resolution));
     assert!(
         s.jeans(["tree"])
             .contains(&format!("{} Resolve conflicts", short(&resolution, 8)))
     );
 
-    for task in [&resolution, &s.goal] {
-        let ws = s.claim(task);
-        let title = s.title(task);
-        assert!(
-            s.jeans_fails(["done", task, "-m", &title])
-                .contains("has conflicts")
-        );
-        fs_err::write(ws.join("same.txt"), "both\n").unwrap();
-        s.finish(task);
-    }
+    let ws = s.claim(&resolution);
+    assert!(
+        s.jeans_fails(["done", &resolution, "-m", "resolve"])
+            .contains("has conflicts")
+    );
+    fs_err::write(ws.join("same.txt"), "both\n").unwrap();
+    s.finish(&resolution);
+
+    let ws = s.claim(&s.goal);
+    assert_eq!(
+        s.sh_in(&ws, ["log", "--no-graph", "-r", "@", "-T", "conflict"]),
+        "false"
+    );
+    assert_eq!(
+        fs_err::read_to_string(ws.join("same.txt")).unwrap(),
+        "both\n"
+    );
+    s.finish(&s.goal);
 
     assert_eq!(
         s.sh(["log", "--no-graph", "-r", "@", "-T", "conflict"]),
@@ -426,6 +436,23 @@ fn conflicts_in_the_done_node_get_a_resolution_task() {
         "both\n"
     );
     assert_eq!(s.jeans(["ready"]), "");
+}
+
+#[test]
+fn a_resolution_task_leaves_a_claimed_task_on_its_base() {
+    let s = Sandbox::new();
+    let x = s.jeans(["add", "X"]);
+    let a = s.jeans(["add", "A", "--before", &x]);
+    let b = s.jeans(["add", "B"]);
+    fs_err::write(s.claim(&a).join("same.txt"), "a\n").unwrap();
+    s.finish(&a);
+    s.claim(&x);
+    fs_err::write(s.claim(&b).join("same.txt"), "b\n").unwrap();
+    s.finish(&b);
+
+    let resolution = s.parents(DONE).remove(0);
+    assert_eq!(s.parents(&x), [a]);
+    assert_eq!(sorted(s.parents(&s.goal)), sorted(vec![x, resolution]));
 }
 
 #[test]
@@ -482,6 +509,31 @@ fn views() {
         s.jeans(["tree"])
             .contains(&format!("{a8} A [done] (+1 done)"))
     );
+}
+
+#[test]
+fn the_tree_prints_a_shared_task_once() {
+    let s = Sandbox::new();
+    let shared = s.jeans(["add", "S"]);
+    let a = s.jeans(["add", "A", "--after", &shared]);
+    let b = s.jeans(["add", "B", "--after", &shared]);
+    let tree = s.jeans(["tree"]);
+    let s8 = short(&shared, 8);
+
+    assert!(
+        tree.contains(&format!("{} A [blocked]", short(&a, 8))),
+        "{tree}"
+    );
+    assert!(
+        tree.contains(&format!("{} B [blocked]", short(&b, 8))),
+        "{tree}"
+    );
+    assert_eq!(
+        tree.matches(&format!("{s8} S [ready]")).count(),
+        2,
+        "{tree}"
+    );
+    assert_eq!(tree.matches("(see above)").count(), 1, "{tree}");
 }
 
 #[test]

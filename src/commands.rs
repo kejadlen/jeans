@@ -238,8 +238,10 @@ impl Jeans {
 
     /// A resolution task is redundant once another done task integrates all
     /// of its parents, and merging it with that task conflicts again even
-    /// when both resolved the same way. Leave one a developer is still on
-    /// until it finishes.
+    /// when both resolved the same way. Only one that feeds no other task
+    /// counts, which in practice only an older jeans made; abandoning one that
+    /// does would put the conflict back under the tasks it feeds. Leave one a
+    /// developer is still on until it finishes.
     fn superseded_resolutions(&self, heads: &[String], finishing: &str) -> Result<Vec<String>> {
         let resolutions =
             self.log_ids(&format!("({}) ~ ::{}", self.tasks_revset, self.goal_revset))?;
@@ -265,7 +267,9 @@ impl Jeans {
 
     /// Adds a task to resolve the done node's conflicts. A conflicted parent
     /// is an unresolved resolution task, whose own resolution will be checked
-    /// again when it's done.
+    /// again when it's done. The task also feeds the unclaimed tasks the
+    /// conflicting ones feed, so their workspaces start from the resolution
+    /// instead of the conflict.
     fn add_resolution_task(&self) -> Result<Option<String>> {
         let conflicted =
             self.jj(&["log", "--no-graph", "-r", &self.done_node, "-T", "conflict"])?;
@@ -302,11 +306,26 @@ impl Jeans {
                 files.trim_end()
             )),
         );
+        let taken = self.claimed()?;
+        let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
+        let fed = self.log_ids(&format!(
+            "(children({parents_revset}) & ({})) ~ ({})",
+            self.tasks_revset,
+            ids_revset(&taken)
+        ))?;
         let mut args = vec!["new", "--no-edit"];
         for parent in &parent_refs {
             args.extend(["-A", parent]);
         }
-        args.extend(["-B", &self.done_node, "-m", &message]);
+        // jj drops a -B target's parents that become ancestors of the new task.
+        for child in fed
+            .iter()
+            .map(String::as_str)
+            .chain([self.done_node.as_str()])
+        {
+            args.extend(["-B", child]);
+        }
+        args.extend(["-m", &message]);
         let new = self.jj_in(&self.main, &args)?;
         created_id(&new.stderr, &self.main, self.snapshot).map(Some)
     }

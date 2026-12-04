@@ -120,9 +120,10 @@ color off unless you pass `--color always`.
 ## Known rough edges
 
 When two finished siblings edit the same lines, `jeans done` inserts a
-resolution task under the done node for a developer to pick up. If the task those siblings
-feed is integrated first, the same conflict gets resolved a second time
-there, and `jeans` abandons the resolution task. When finished work conflicts
+resolution task under the done node for a developer to pick up. The tasks those
+siblings feed wait on it, so their workspaces start from the resolution. A task
+already claimed keeps its base, and its developer resolves the conflict there
+if it reaches them. When finished work conflicts
 only with the integration node's other parents, `jeans done` warns and adds
 no task. Every `jeans done` rewrites the integration node, so a workspace on
 top of `mm` goes stale and needs `jj workspace update-stale`. The prompts haven't been through

@@ -29,7 +29,8 @@ pub(crate) struct Jeans {
     /// parent of the integration node, so the human's checkout holds all the
     /// finished work.
     pub(crate) done_node: String,
-    /// Conflict resolution tasks hang under the done node, outside the goal.
+    /// Conflict resolution tasks hang under the done node. One that feeds no
+    /// other task sits outside the goal.
     pub(crate) tasks_revset: String,
 }
 
