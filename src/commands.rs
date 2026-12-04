@@ -12,7 +12,8 @@ use crate::message::message;
 
 impl Jeans {
     /// Inserts a task before BEFORE (default: the goal) and after each of
-    /// AFTER (default: trunk), and returns its change ID.
+    /// AFTER (default: the finished work, or trunk when nothing is finished),
+    /// and returns its change ID.
     pub(crate) fn add(
         &self,
         title: &str,
@@ -35,7 +36,13 @@ impl Jeans {
             self.guard_scope(&before, true)?;
 
             let after = if after.is_empty() {
-                vec!["trunk()".to_owned()]
+                let finished =
+                    self.log_ids(&format!("heads(parents({}) ~ ::trunk())", self.done_node))?;
+                if finished.is_empty() {
+                    vec!["trunk()".to_owned()]
+                } else {
+                    finished
+                }
             } else {
                 after
                     .iter()

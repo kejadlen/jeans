@@ -36,8 +36,10 @@ every rebase.
 When finished tasks conflict in the done node, `jeans done` inserts a
 resolution task under it that merges them, and prints its ID. Because the resolution task is
 conflicted, it isn't done, and it shows up as ready. Hand it out like any
-other task. When the task those siblings feed is integrated first, `jeans`
-abandons the resolution task it no longer needs, unless a developer is already on
+other task. The unclaimed tasks those siblings feed also wait on the
+resolution task, so their workspaces start from the resolved work. A task
+already claimed keeps its base. When such a task is integrated first, `jeans`
+abandons a resolution task that feeds nothing, unless a developer is already on
 it.
 
 `jeans` is `${CLAUDE_PLUGIN_ROOT}/bin/jeans`, and it is the only thing that changes
@@ -69,7 +71,8 @@ or `jeans board <task>`.
 3. Add the first cut of top-level tasks with
    `jeans add "<title>" -m "<what done looks like>"`. Each one is inserted before
    the goal. Add `--after <task>` when a task needs another one finished
-   first. Coarse is fine, since developers split what's too big.
+   first; without it, the task is based on the finished work, or on trunk when
+   nothing is finished yet. Coarse is fine, since developers split what's too big.
 
 ## Run the team
 
@@ -115,4 +118,4 @@ abandons the done node, and deletes the goal's two `jeans/<name>/`
 bookmarks. That leaves the goal an ordinary commit in the done node's place.
 
 The tests run real jj in temporary repositories: `just all` runs the Rust
-suite, and `just parity` runs the Ruby suite against the built binary.
+suite.

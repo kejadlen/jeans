@@ -81,7 +81,8 @@ binary yourself with `cargo build`, or enter `nix develop`, and run
 following ones to change the graph:
 
 - `init --goal NAME`, which creates the goal
-- `add`, which inserts a task
+- `add`, which inserts a task. Without `--after`, the task is based on the
+  finished work, or on trunk when nothing is finished
 - `claim`, which creates a task's workspace
 - `done`, which finishes a task. It takes a commit message with `-m` and
   puts it above the task's spec, which stays under a `Task:` line, with the
@@ -162,6 +163,4 @@ just all
 ```
 
 That formats the code, runs clippy, and runs the Rust tests under a coverage
-gate. `just parity` builds the binary and runs the original Ruby suite
-(`test/jeans_test.rb`) against it. The tests run real jj in temporary
-repositories.
+gate. The tests run real jj in temporary repositories.

@@ -56,7 +56,7 @@ fn run(repo: Option<&Utf8Path>, snapshot: bool, args: &[&str]) -> Result<(Output
         stdout: String::from_utf8(out.stdout)?,
         stderr: String::from_utf8(out.stderr)?,
     };
-    // Matches the Ruby error text: the flags after --color, then the args.
+    // Error text lists the flags after --color, then the args.
     let flags = flags.iter().map(|f| format!("{f} ")).collect();
     Ok((output, out.status.success(), flags))
 }

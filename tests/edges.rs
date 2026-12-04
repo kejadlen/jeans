@@ -1,4 +1,4 @@
-//! Cases the Ruby suite doesn't cover: setup errors, odd revsets, and the
+//! Setup errors, odd revsets, and the
 //! less common paths through done.
 
 #![allow(

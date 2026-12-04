@@ -23,8 +23,6 @@
               pkgs.jq
               pkgs.bc
               pkgs.just
-              # The parity suite is Ruby (minitest ships with ruby 3.4's bundled gems).
-              pkgs.ruby
               pkgs.jujutsu
             ];
 

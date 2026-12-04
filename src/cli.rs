@@ -139,8 +139,8 @@ fn dispatch(args: Vec<OsString>, out: &mut impl Write) -> Result<Exit> {
     Ok(Exit::Success)
 }
 
-/// Splits ARGS into flags and positional arguments the way Ruby's
-/// OptionParser does: flags anywhere, values attached or as the next
+/// Splits ARGS into flags and positional arguments: flags
+/// anywhere, values attached or as the next
 /// argument, and everything after `--` positional.
 fn parse(mut args: impl Iterator<Item = String>) -> Result<(Opts, Vec<String>)> {
     let mut opts = Opts::default();
@@ -203,7 +203,7 @@ fn puts(out: &mut impl Write, text: &str) -> Result<()> {
     Ok(())
 }
 
-/// Prints each line, or a blank line for none, like Ruby's `puts []`.
+/// Prints each line, or a blank line for none.
 fn puts_lines(out: &mut impl Write, lines: &[String]) -> Result<()> {
     if lines.is_empty() {
         writeln!(out)?;
