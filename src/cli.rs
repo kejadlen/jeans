@@ -37,15 +37,15 @@ enum Exit {
 
 /// The flags every command accepts, wherever they sit among its arguments.
 #[derive(Default)]
-struct Opts {
-    body: Option<String>,
-    team: Option<i64>,
-    home: Option<String>,
-    before: Option<String>,
-    after: Vec<String>,
-    depth: Option<i64>,
-    color: Option<String>,
-    goal: Option<String>,
+pub struct Opts {
+    pub body: Option<String>,
+    pub team: Option<i64>,
+    pub home: Option<String>,
+    pub before: Option<String>,
+    pub after: Vec<String>,
+    pub depth: Option<i64>,
+    pub color: Option<String>,
+    pub goal: Option<String>,
 }
 
 fn dispatch(args: Vec<OsString>, out: &mut impl Write) -> Result<Exit> {
@@ -142,7 +142,7 @@ fn dispatch(args: Vec<OsString>, out: &mut impl Write) -> Result<Exit> {
 /// Splits ARGS into flags and positional arguments the way Ruby's
 /// OptionParser does: flags anywhere, values attached or as the next
 /// argument, and everything after `--` positional.
-fn parse(mut args: impl Iterator<Item = String>) -> Result<(Opts, Vec<String>)> {
+pub fn parse(mut args: impl Iterator<Item = String>) -> Result<(Opts, Vec<String>)> {
     let mut opts = Opts::default();
     let mut positional = Vec::new();
     while let Some(arg) = args.next() {

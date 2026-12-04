@@ -21,6 +21,8 @@ mod message;
 mod usage;
 mod views;
 
+pub use cli::Opts;
+pub use cli::parse as parse_args;
 pub use cli::run;
 pub use color::color_enabled;
 pub use error::Error;
