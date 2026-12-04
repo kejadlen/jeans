@@ -74,7 +74,13 @@ impl Jeans {
             } else {
                 message.to_owned()
             };
-            self.jj(&["describe", "-r", &id, "-m", &message])?;
+            // From a task's workspace, describing through it rebases and checks
+            // out its working copy in the same operation, so it isn't left stale.
+            let repo = match self.current_task()? {
+                Some(task) => self.workspace_path(&task),
+                None => self.main.clone(),
+            };
+            self.jj_in(&repo, &["describe", "-r", &id, "-m", &message])?;
             Ok(())
         })
     }

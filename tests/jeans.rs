@@ -208,6 +208,23 @@ fn claim_work_done() {
 }
 
 #[test]
+fn edits_around_describe_land_in_the_task() {
+    let s = Sandbox::new();
+    let a = s.jeans(["add", "A"]);
+    let ws = s.claim(&a);
+    fs_err::write(ws.join("before.txt"), "hello\n").unwrap();
+    s.jeans_in(&ws, ["describe", &a, "-m", "A, rescoped"]);
+    fs_err::write(ws.join("after.txt"), "hello\n").unwrap();
+    s.jeans(["done", &a, "-m", "A"]);
+
+    assert_eq!(s.sh(["file", "list", "-r", &a]), "after.txt\nbefore.txt\n");
+    assert_eq!(
+        s.sh(["log", "--no-graph", "-r", "divergent()", "-T", "change_id"]),
+        ""
+    );
+}
+
+#[test]
 fn done_goal_leaves_a_plain_commit() {
     let s = Sandbox::new();
     let a = s.jeans(["add", "A"]);
@@ -438,7 +455,6 @@ fn conflicts_in_the_done_node_get_a_resolution_task() {
             .contains("has conflicts")
     );
     s.jeans_in(&ws, ["describe", &resolution, "-m", "Resolve A and B"]);
-    s.sh_in(&ws, ["workspace", "update-stale"]);
     fs_err::write(ws.join("same.txt"), "both\n").unwrap();
     s.jeans([
         "done",
