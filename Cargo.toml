@@ -8,6 +8,13 @@ name = "jeans"
 path = "src/bin/jeans/main.rs"
 
 [dependencies]
+camino = "*"
+fs-err = "*"
+signal-hook = "*"
+thiserror = "*"
+
+[dev-dependencies]
+tempfile = "*"
 
 [lints.clippy]
 self_named_module_files = "warn"
