@@ -10,35 +10,52 @@ pub(crate) fn message(title: &str, body: Option<&str>) -> String {
 /// trailers stay last, so they still parse as trailers, with the task's
 /// spec kept between them under a `Task:` line.
 pub fn finished_message(message: &str, spec: &str) -> String {
+    let message = message.replace("\r\n", "\n");
+    let spec = spec.replace("\r\n", "\n");
     let mut paragraphs = paragraphs(message.trim());
     let trailers = match paragraphs.as_slice() {
         [_, .., last] if is_trailers(last) => paragraphs.pop(),
         _ => None,
     };
-    let (title, body) = match spec.trim().split_once('\n') {
-        Some((title, body)) => (title, Some(body)),
-        None => (spec.trim(), None),
+    let spec = spec.trim();
+    let (title, body) = spec.split_once('\n').unwrap_or((spec, ""));
+    // Only blank lines go: the first body line's indentation is content.
+    let body = body
+        .lines()
+        .skip_while(|line| line.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let task = if title.is_empty() {
+        "Task:".to_owned()
+    } else {
+        format!("Task: {title}")
     };
-    let mut parts: Vec<String> = paragraphs.into_iter().map(str::to_owned).collect();
-    parts.push(format!("Task: {title}"));
-    parts.extend(body.map(|body| indent(body.trim())));
-    parts.extend(trailers.map(str::to_owned));
+    let mut parts = paragraphs;
+    parts.push(task);
+    if !body.trim().is_empty() {
+        parts.push(indent(body.trim_end()));
+    }
+    parts.extend(trailers);
     parts.join("\n\n")
 }
 
-// Splits trimmed text on runs of two or more newlines.
-fn paragraphs(text: &str) -> Vec<&str> {
+// Splits on runs of blank lines, which may hold whitespace.
+fn paragraphs(text: &str) -> Vec<String> {
     let mut pieces = Vec::new();
-    if text.is_empty() {
-        return pieces;
+    let mut current: Vec<&str> = Vec::new();
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            if !current.is_empty() {
+                pieces.push(current.join("\n"));
+                current.clear();
+            }
+        } else {
+            current.push(line);
+        }
     }
-    let mut rest = text;
-    while let Some(start) = rest.find("\n\n") {
-        let (piece, tail) = rest.split_at(start);
-        pieces.push(piece);
-        rest = tail.trim_start_matches('\n');
+    if !current.is_empty() {
+        pieces.push(current.join("\n"));
     }
-    pieces.push(rest);
     pieces
 }
 
@@ -79,17 +96,20 @@ fn indent(text: &str) -> String {
 }
 
 /// The short ID in jj's "Created new commit" line.
-pub(crate) fn created_commit(stderr: &str) -> Option<&str> {
+pub fn created_commit(stderr: &str) -> Option<&str> {
     let (_, rest) = stderr.split_once("Created new commit ")?;
     let end = rest
-        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
         .unwrap_or(rest.len());
     rest.get(..end).filter(|id| !id.is_empty())
 }
 
 /// The first `len` characters of a change ID.
-pub(crate) fn short(id: &str, len: usize) -> &str {
-    id.get(..len).unwrap_or(id)
+pub fn short(id: &str, len: usize) -> &str {
+    id.char_indices()
+        .nth(len)
+        .and_then(|(end, _)| id.get(..end))
+        .unwrap_or(id)
 }
 
 #[cfg(test)]
