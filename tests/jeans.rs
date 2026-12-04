@@ -143,6 +143,27 @@ fn done_needs_a_message() {
 }
 
 #[test]
+fn add_without_after_bases_on_finished_work() {
+    let s = Sandbox::new();
+    let a = s.jeans(["add", "A"]);
+    let ws = s.claim(&a);
+    fs_err::write(ws.join("ci.yml"), "ci\n").unwrap();
+    s.finish(&a);
+
+    let b = s.jeans(["add", "B"]);
+    assert_eq!(s.parents(&b), std::slice::from_ref(&a));
+    let ws = s.claim(&b);
+    assert!(ws.join("ci.yml").exists());
+}
+
+#[test]
+fn add_without_after_bases_on_trunk_when_nothing_is_finished() {
+    let s = Sandbox::new();
+    let a = s.jeans(["add", "A"]);
+    assert_eq!(s.parents(&a), [s.change_id("trunk()")]);
+}
+
+#[test]
 fn describe_rewrites_a_task() {
     let s = Sandbox::new();
     let a = s.jeans(["add", "A"]);
