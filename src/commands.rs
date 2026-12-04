@@ -68,6 +68,7 @@ impl Jeans {
         self.locked(|| {
             let id = self.resolve(rev)?;
             self.guard_scope(&id, false)?;
+            self.guard_no_claimed_above(&id)?;
             let old = self.jj(&["log", "--no-graph", "-r", &id, "-T", "description"])?;
             let message = if has_resolution_mark(&old) {
                 with_resolution_mark(message)
@@ -230,6 +231,21 @@ impl Jeans {
             }
             Ok(id)
         })
+    }
+
+    /// Rewriting a commit rebases everything above it, which strands the
+    /// workspaces of claimed tasks that descend from it.
+    fn guard_no_claimed_above(&self, id: &str) -> Result<()> {
+        let claimed = self.claimed()?;
+        let refs: Vec<&str> = claimed.iter().map(String::as_str).collect();
+        let above = self.log_ids(&format!("{id}+:: & ({})", ids_revset(&refs)))?;
+        if above.is_empty() {
+            return Ok(());
+        }
+        Err(Error::msg(format!(
+            "{id} has claimed tasks above it ({}); describing it would strand their workspaces",
+            above.join(", ")
+        )))
     }
 
     /// A claimed task's scope belongs to the developer on it, who runs jeans

@@ -87,6 +87,20 @@ fn only_the_claiming_developer_changes_a_claimed_task() {
 }
 
 #[test]
+fn describe_refuses_a_task_with_claimed_tasks_above() {
+    let s = Sandbox::new();
+    let a = s.jeans(["add", "A"]);
+    let b = s.jeans(["add", "B", "--after", &a]);
+    s.claim(&a);
+    s.finish(&a);
+    s.claim(&b);
+
+    let err = s.jeans_fails(["describe", &a, "-m", "A, rescoped"]);
+    assert!(err.contains("claimed tasks above it"), "{err}");
+    assert!(err.contains(&b), "{err}");
+}
+
+#[test]
 fn done_keeps_the_spec_between_message_and_trailers() {
     let s = Sandbox::new();
     let a = s.jeans(["add", "A", "-m", "- one\n- two\n\nthen three"]);
