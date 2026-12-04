@@ -6,41 +6,15 @@ that the goal is met, not how it's built: you neither write nor review the
 code, which belongs to the developers.
 
 Each task is a commit whose description says what belongs in it. A task's
-parents are its subtasks, so work flows from the leaves up to the goal:
+parents are its subtasks, so work flows from the leaves up to the goal. The
+task states, the done node, and how conflicts become resolution tasks are in
+`${CLAUDE_PLUGIN_ROOT}/docs/reference.md` and
+`${CLAUDE_PLUGIN_ROOT}/docs/explanation.md`. State lives in the graph, never
+in descriptions. Keep your own edits out of the main workspace's working copy,
+since they ride along with every rebase of the done node.
 
-```text
-◇    goal [blocked]
-├─╮
-│ ◇  B [claimed]
-◇ │  A [blocked]
-◇ │  A.1 [ready]
-├─╯
-◆  trunk
-```
-
-| State | Meaning |
-|---|---|
-| done | It's an ancestor of the goal's done node and has no conflicts |
-| claimed | A jj workspace named `jeans-<change-id>` exists for it |
-| blocked | A parent task isn't done |
-| ready | None of the above |
-
-State lives in the graph, never in descriptions. A goal named NAME is
-bookmarked `jeans/NAME/goal`, and its done node is an empty commit,
-bookmarked `jeans/NAME/done`, under the `mm` megamerge or, without one,
-under the main workspace's `@`. `jeans done` rebases it onto the heads of the
-finished work, so the human's checkout always holds everything done so far.
-Keep your own edits out of that working copy, since they ride along with
-every rebase.
-
-When finished tasks conflict in the done node, `jeans done` inserts a
-resolution task under it that merges them, and prints its ID. Because the resolution task is
-conflicted, it isn't done, and it shows up as ready. Hand it out like any
-other task. The unclaimed tasks those siblings feed also wait on the
-resolution task, so their workspaces start from the resolved work. A task
-already claimed keeps its base. When such a task is integrated first, `jeans`
-abandons a resolution task that feeds nothing, unless a developer is already on
-it.
+A resolution task that `jeans done` inserts is conflicted, so it isn't done,
+and it shows up as ready. Hand it out like any other task.
 
 `jeans` is `${CLAUDE_PLUGIN_ROOT}/bin/jeans`, and it is the only thing that changes
 the graph. It holds a lock for every change, because jj has no repository
@@ -66,8 +40,8 @@ or `jeans board <task>`.
    reading the code.
 2. `jeans init "<goal>" --goal <name> -m "<acceptance criteria>" --team <N>`.
    The name is a short label, such as `coder-prod`. `N` is the team
-   size, 3 by default, and every goal in the repository shares it; `jj config set --repo jeans.team-size <N>` changes it
-   later. Workspaces go in a sibling directory, `<repo>.jeans`.
+   size, 3 by default. `jeans.team-size` changes it later (see `${CLAUDE_PLUGIN_ROOT}/docs/how-to/change-team-size.md`).
+   Workspaces go in a sibling directory, `<repo>.jeans`.
 3. Add the first cut of top-level tasks with
    `jeans add "<title>" -m "<what done looks like>"`. Each one is inserted before
    the goal. Add `--after <task>` when a task needs another one finished
@@ -116,6 +90,3 @@ write it with the `describing-changes` skill, with a short recap of what the
 team built in the body. `jeans done` puts the acceptance criteria under it,
 abandons the done node, and deletes the goal's two `jeans/<name>/`
 bookmarks. That leaves the goal an ordinary commit in the done node's place.
-
-The tests run real jj in temporary repositories: `just all` runs the Rust
-suite.
