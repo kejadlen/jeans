@@ -101,6 +101,23 @@ fn describe_refuses_a_task_with_claimed_tasks_above() {
 }
 
 #[test]
+fn add_before_never_reaches_a_claimed_task_above() {
+    let s = Sandbox::new();
+    let a = s.jeans(["add", "A"]);
+    let b = s.jeans(["add", "B", "--after", &a]);
+
+    // B can't be claimed until A is done, so nothing claimed sits above an
+    // undone A; once A is done, `add --before A` is refused outright.
+    assert!(s.jeans_fails(["claim", &b]).contains("not ready"));
+    s.claim(&a);
+    s.finish(&a);
+    s.claim(&b);
+
+    let err = s.jeans_fails(["add", "X", "--before", &a]);
+    assert!(err.contains("is done"), "{err}");
+}
+
+#[test]
 fn done_keeps_the_spec_between_message_and_trailers() {
     let s = Sandbox::new();
     let a = s.jeans(["add", "A", "-m", "- one\n- two\n\nthen three"]);
