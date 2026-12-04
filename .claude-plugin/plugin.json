@@ -1,0 +1,8 @@
+{
+  "name": "jeans",
+  "version": "2026.12.03+1810",
+  "description": "Use the jj commit graph as a task tracker: tasks are commits, subtasks are their parents, and claiming one makes a workspace. A stakeholder session runs a team of developer subagents up the tree to a goal commit.",
+  "author": {
+    "name": "Alpha Chen"
+  }
+}
