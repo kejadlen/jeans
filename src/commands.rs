@@ -7,8 +7,11 @@ use crate::init::created_id;
 use crate::init::done_bookmark;
 use crate::init::goal_bookmark;
 use crate::jj::jj_allow_failure;
+use crate::message::RESOLUTION_REVSET;
 use crate::message::finished_message;
+use crate::message::has_resolution_mark;
 use crate::message::message;
+use crate::message::with_resolution_mark;
 
 impl Jeans {
     /// Inserts a task before BEFORE (default: the goal) and after each of
@@ -60,12 +63,25 @@ impl Jeans {
         })
     }
 
-    /// Replaces a task's description.
+    /// Replaces a task's description, keeping a resolution task marked.
     pub(crate) fn describe(&self, rev: &str, message: &str) -> Result<()> {
         self.locked(|| {
             let id = self.resolve(rev)?;
             self.guard_scope(&id, false)?;
-            self.jj(&["describe", "-r", &id, "-m", message])?;
+            self.guard_no_claimed_above(&id)?;
+            let old = self.jj(&["log", "--no-graph", "-r", &id, "-T", "description"])?;
+            let message = if has_resolution_mark(&old) {
+                with_resolution_mark(message)
+            } else {
+                message.to_owned()
+            };
+            // From a task's workspace, describing through it rebases and checks
+            // out its working copy in the same operation, so it isn't left stale.
+            let repo = match self.current_task()? {
+                Some(task) => self.workspace_path(&task),
+                None => self.main.clone(),
+            };
+            self.jj_in(&repo, &["describe", "-r", &id, "-m", &message])?;
             Ok(())
         })
     }
@@ -217,6 +233,21 @@ impl Jeans {
         })
     }
 
+    /// Rewriting a commit rebases everything above it, which strands the
+    /// workspaces of claimed tasks that descend from it.
+    fn guard_no_claimed_above(&self, id: &str) -> Result<()> {
+        let claimed = self.claimed()?;
+        let refs: Vec<&str> = claimed.iter().map(String::as_str).collect();
+        let above = self.log_ids(&format!("{id}+:: & ({})", ids_revset(&refs)))?;
+        if above.is_empty() {
+            return Ok(());
+        }
+        Err(Error::msg(format!(
+            "{id} has claimed tasks above it ({}); describing it would strand their workspaces",
+            above.join(", ")
+        )))
+    }
+
     /// A claimed task's scope belongs to the developer on it, who runs jeans
     /// from inside its workspace. That developer in turn changes only its
     /// own subtree; work it finds elsewhere is the stakeholder's to add.
@@ -246,12 +277,15 @@ impl Jeans {
     /// A resolution task is redundant once another done task integrates all
     /// of its parents, and merging it with that task conflicts again even
     /// when both resolved the same way. Only one that feeds no other task
-    /// counts, which in practice only an older jeans made; abandoning one that
-    /// does would put the conflict back under the tasks it feeds. Leave one a
+    /// counts; abandoning one that does would put the conflict back under the
+    /// tasks it feeds. Only a commit jeans marked when it made it counts, since
+    /// a finished goal under the done node has the same shape. Leave one a
     /// developer is still on until it finishes.
     fn superseded_resolutions(&self, heads: &[String], finishing: &str) -> Result<Vec<String>> {
-        let resolutions =
-            self.log_ids(&format!("({}) ~ ::{}", self.tasks_revset, self.goal_revset))?;
+        let resolutions = self.log_ids(&format!(
+            "(({}) & {RESOLUTION_REVSET}) ~ ::{}",
+            self.tasks_revset, self.goal_revset
+        ))?;
         let taken = self.claimed()?;
         let mut superseded = Vec::new();
         for head in heads {
@@ -303,7 +337,7 @@ impl Jeans {
         ])?;
         let list = ["resolve", "--list", "-r", &self.done_node];
         let files = jj_allow_failure(Some(&self.main), self.snapshot, &list)?.stdout;
-        let message = message(
+        let message = with_resolution_mark(&message(
             &format!(
                 "Resolve conflicts between {}",
                 titles.lines().collect::<Vec<_>>().join(", ")
@@ -312,7 +346,7 @@ impl Jeans {
                 "These finished tasks conflict when merged:\n\n{}",
                 files.trim_end()
             )),
-        );
+        ));
         let taken = self.claimed()?;
         let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
         let fed = self.log_ids(&format!(

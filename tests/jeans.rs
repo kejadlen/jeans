@@ -87,6 +87,37 @@ fn only_the_claiming_developer_changes_a_claimed_task() {
 }
 
 #[test]
+fn describe_refuses_a_task_with_claimed_tasks_above() {
+    let s = Sandbox::new();
+    let a = s.jeans(["add", "A"]);
+    let b = s.jeans(["add", "B", "--after", &a]);
+    s.claim(&a);
+    s.finish(&a);
+    s.claim(&b);
+
+    let err = s.jeans_fails(["describe", &a, "-m", "A, rescoped"]);
+    assert!(err.contains("claimed tasks above it"), "{err}");
+    assert!(err.contains(&b), "{err}");
+}
+
+#[test]
+fn add_before_never_reaches_a_claimed_task_above() {
+    let s = Sandbox::new();
+    let a = s.jeans(["add", "A"]);
+    let b = s.jeans(["add", "B", "--after", &a]);
+
+    // B can't be claimed until A is done, so nothing claimed sits above an
+    // undone A; once A is done, `add --before A` is refused outright.
+    assert!(s.jeans_fails(["claim", &b]).contains("not ready"));
+    s.claim(&a);
+    s.finish(&a);
+    s.claim(&b);
+
+    let err = s.jeans_fails(["add", "X", "--before", &a]);
+    assert!(err.contains("is done"), "{err}");
+}
+
+#[test]
 fn done_keeps_the_spec_between_message_and_trailers() {
     let s = Sandbox::new();
     let a = s.jeans(["add", "A", "-m", "- one\n- two\n\nthen three"]);
@@ -203,6 +234,23 @@ fn claim_work_done() {
     let stray = format!("heads(all()) ~ (@ | {})", s.goal);
     assert_eq!(
         s.sh(["log", "--no-graph", "-r", &stray, "-T", "change_id"]),
+        ""
+    );
+}
+
+#[test]
+fn edits_around_describe_land_in_the_task() {
+    let s = Sandbox::new();
+    let a = s.jeans(["add", "A"]);
+    let ws = s.claim(&a);
+    fs_err::write(ws.join("before.txt"), "hello\n").unwrap();
+    s.jeans_in(&ws, ["describe", &a, "-m", "A, rescoped"]);
+    fs_err::write(ws.join("after.txt"), "hello\n").unwrap();
+    s.jeans(["done", &a, "-m", "A"]);
+
+    assert_eq!(s.sh(["file", "list", "-r", &a]), "after.txt\nbefore.txt\n");
+    assert_eq!(
+        s.sh(["log", "--no-graph", "-r", "divergent()", "-T", "change_id"]),
         ""
     );
 }
@@ -417,6 +465,10 @@ fn conflicts_in_the_done_node_get_a_resolution_task() {
     let resolution = resolutions[0].clone();
     let description = s.description(&resolution);
     assert!(
+        description.ends_with("\n\nJeans-Resolution: true\n"),
+        "{description}"
+    );
+    assert!(
         description.starts_with("Resolve conflicts between A, B\n")
             || description.starts_with("Resolve conflicts between B, A\n"),
         "{description}"
@@ -433,8 +485,20 @@ fn conflicts_in_the_done_node_get_a_resolution_task() {
         s.jeans_fails(["done", &resolution, "-m", "resolve"])
             .contains("has conflicts")
     );
+    s.jeans_in(&ws, ["describe", &resolution, "-m", "Resolve A and B"]);
     fs_err::write(ws.join("same.txt"), "both\n").unwrap();
-    s.finish(&resolution);
+    s.jeans([
+        "done",
+        &resolution,
+        "-m",
+        "resolve A and B\n\nAssisted-by: Claude",
+    ]);
+    assert!(
+        s.description(&resolution)
+            .ends_with("\n\nAssisted-by: Claude\nJeans-Resolution: true\n"),
+        "{}",
+        s.description(&resolution)
+    );
 
     let ws = s.claim(&s.goal);
     assert_eq!(
@@ -702,4 +766,33 @@ impl Watch {
         assert!(status.success());
         assert!(self.child.wait().unwrap().success());
     }
+}
+
+#[test]
+fn a_finished_goal_under_the_done_node_isnt_a_resolution_task() {
+    let s = Sandbox::new();
+    s.claim(&s.goal);
+    s.finish(&s.goal);
+    s.sh(["bookmark", "create", "main", "-r", &s.goal]);
+    let home = s.tmp.join("jeans");
+    s.jeans([
+        "init".as_ref(),
+        "write the docs".as_ref(),
+        "--goal".as_ref(),
+        "docs".as_ref(),
+        "--home".as_ref(),
+        home.as_os_str(),
+    ]);
+    let d = s.jeans(["add", "D", "--goal", "docs"]);
+    let docs_done = r#"bookmarks(exact:"jeans/docs/done")"#;
+    s.sh(["rebase", "-s", docs_done, "-o", &s.goal]);
+
+    fs_err::write(s.claim(&d).join("d.txt"), "d\n").unwrap();
+    s.finish(&d);
+
+    assert_eq!(
+        sorted(s.parents(docs_done)),
+        sorted(vec![s.goal.clone(), d])
+    );
+    assert_eq!(s.change_id("main"), s.goal);
 }
