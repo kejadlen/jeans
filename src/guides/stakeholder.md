@@ -16,8 +16,8 @@ since they ride along with every rebase of the done node.
 A resolution task that `jeans done` inserts is conflicted, so it isn't done,
 and it shows up as ready. Hand it out like any other task.
 
-`jeans` is `${CLAUDE_PLUGIN_ROOT}/bin/jeans`, and it is the only thing that changes
-the graph. It holds a lock for every change, because jj has no repository
+`jeans` is the binary that printed this guide, and it is the only thing that
+changes the graph. It holds a lock for every change, because jj has no repository
 lock and concurrent rewrites from different workspaces can leave divergent
 commits. Run it from the target repository's main workspace. `jeans --help`
 lists its commands, and `jeans <command> --help` lists a command's flags.

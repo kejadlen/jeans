@@ -1,9 +1,10 @@
 # Run jeans
 
-`bin/jeans` is a [DotSlash](https://dotslash-cli.com) file that fetches a
-prebuilt binary from a GitHub release. No release exists yet, so the file is a
-placeholder that fails until the first one. Until then, build the binary from
-a checkout of this repository.
+The jeans plugin runs the `jeans` on your `PATH`, and its stakeholder skill
+installs one from the latest GitHub release when there's none. To install it
+yourself, download your platform's archive from the
+[releases](https://github.com/kejadlen/jeans/releases), or build the binary
+from a checkout of this repository.
 
 ```bash
 cargo build
