@@ -1,3 +1,4 @@
+use camino::Utf8Component;
 use camino::Utf8Path;
 use camino::Utf8PathBuf;
 
@@ -34,7 +35,7 @@ pub(crate) fn init(init: &Init<'_>) -> Result<String> {
 
     let home = match init.home {
         Some(home) => Utf8PathBuf::from(home),
-        None => root.with_file_name(format!("{}.jeans", root.file_name().unwrap_or_default())),
+        None => default_home(&root)?,
     };
     let home = Utf8PathBuf::try_from(std::path::absolute(&home)?)?;
     fs_err::create_dir_all(&home)?;
@@ -71,6 +72,19 @@ pub(crate) fn init(init: &Init<'_>) -> Result<String> {
     let done = created_id(&new.stderr, &root, true)?;
     run(&["bookmark", "create", &done_bookmark(goal), "-r", &done])?;
     Ok(id)
+}
+
+/// Mirrors the repo's absolute path under the state directory, so each repo
+/// gets its own.
+fn default_home(root: &Utf8Path) -> Result<Utf8PathBuf> {
+    let state = xdg::BaseDirectories::with_prefix("jeans")
+        .get_state_home()
+        .ok_or(Error::NoStateHome)?;
+    let repo: Utf8PathBuf = root
+        .components()
+        .filter(|c| matches!(c, Utf8Component::Normal(_)))
+        .collect();
+    Ok(Utf8PathBuf::try_from(state)?.join(repo))
 }
 
 /// The names of the repo's goals, in bookmark order.

@@ -72,7 +72,7 @@ pub enum Command {
             allow_hyphen_values = true
         )]
         team: i64,
-        /// Where task workspaces go [default: <repo>.jeans beside the repo].
+        /// Where task workspaces go [default: $XDG_STATE_HOME/jeans/<repo path>].
         #[arg(long, value_name = "DIR", allow_hyphen_values = true)]
         home: Option<String>,
     },

@@ -34,7 +34,8 @@ The stakeholder agrees on acceptance criteria with you, creates the goal, and
 adds the first tasks. Then it hands each ready task to a developer subagent.
 Developers run in the background, so they stall on permission prompts unless
 the session allows Bash commands and file edits in the repository and its
-workspaces. The workspaces go in a sibling directory, `jeans-demo.jeans`.
+workspaces. The workspaces go in `~/.local/state/jeans/`, under a directory
+that mirrors the repository's path.
 
 ## Watch it work
 

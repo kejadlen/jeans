@@ -28,6 +28,10 @@ pub enum Error {
     #[diagnostic(help("{GOAL_NAME}"))]
     InvalidGoalName { name: String },
 
+    #[error("can't find the XDG state directory without HOME")]
+    #[diagnostic(help("set HOME, or pick where workspaces go with --home DIR"))]
+    NoStateHome,
+
     #[error("this repo already has a goal named {goal}")]
     #[diagnostic(help("pick another name with --goal NAME"))]
     GoalExists { goal: String },

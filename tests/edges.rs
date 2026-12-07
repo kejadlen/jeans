@@ -24,10 +24,11 @@ fn an_uninitialized_repo_says_to_run_init() {
 }
 
 #[test]
-fn init_defaults_home_beside_the_repo() {
+fn init_defaults_home_to_the_state_dir() {
     let s = Sandbox::bare("repo");
     s.jeans(["init", "T", "--goal", "g", "-m", "the body"]);
-    assert!(s.tmp.join("repo.jeans").is_dir());
+    let repo = s.repo.strip_prefix("/").unwrap();
+    assert!(s.tmp.join("state/jeans").join(repo).is_dir());
     assert_eq!(s.jeans(["team-size"]), "3");
     assert_eq!(s.title(r#"bookmarks(exact:"jeans/g/goal")"#), "T");
     assert_eq!(

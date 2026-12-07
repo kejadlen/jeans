@@ -74,6 +74,7 @@ impl Sandbox {
         command
             .current_dir(dir)
             .env("JJ_CONFIG", &self.config)
+            .env("XDG_STATE_HOME", self.tmp.join("state"))
             .env_remove("NO_COLOR");
         command
     }

@@ -82,6 +82,10 @@ A goal named NAME has two bookmarks:
 | `jeans/NAME/goal` | The goal, at the top of the task graph |
 | `jeans/NAME/done` | The done node, an empty commit whose parents are the heads of the goal's finished tasks |
 
-Workspaces go in a sibling directory of the main workspace, `<repo>.jeans`,
-unless `jeans init --home DIR` says otherwise. Each task's workspace is named
+Workspaces go in `$XDG_STATE_HOME/jeans/<repo path>`, where `<repo path>` is
+the main workspace's absolute path without its leading `/`, unless `jeans init
+--home DIR` says otherwise. Without `XDG_STATE_HOME`, the state directory is
+`~/.local/state`. `jeans init` saves the directory as `jeans.home` in the repo
+config, so changing the environment later doesn't move it. Each task's
+workspace is named
 `jeans-<change-id>`.

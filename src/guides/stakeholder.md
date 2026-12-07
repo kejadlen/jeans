@@ -41,7 +41,8 @@ or `jeans board <task>`.
 2. `jeans init "<goal>" --goal <name> -m "<acceptance criteria>" --team <N>`.
    The name is a short label, such as `coder-prod`. `N` is the team
    size, 3 by default. `jeans.team-size` changes it later (see `${CLAUDE_PLUGIN_ROOT}/docs/how-to/change-team-size.md`).
-   Workspaces go in a sibling directory, `<repo>.jeans`.
+   Workspaces go in `$XDG_STATE_HOME/jeans/<repo path>` (`~/.local/state` by
+   default); `jj config get jeans.home` prints the directory.
 3. Add the first cut of top-level tasks with
    `jeans add "<title>" -m "<what done looks like>"`. Each one is inserted before
    the goal. Add `--after <task>` when a task needs another one finished
