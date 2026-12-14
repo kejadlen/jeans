@@ -55,5 +55,6 @@ your acceptance criteria and finishes the goal. The goal is then an ordinary
 commit in your checkout. Run `jj log` to see it, and run the program the way
 a user would.
 
-To learn why the graph looks the way it does, read
-[How jeans works](explanation.md).
+To see the graph at each stage of a run like this one, read
+[A run, step by step](walkthrough.md). To learn why it looks the way it
+does, read [How jeans works](explanation.md).

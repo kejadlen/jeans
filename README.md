@@ -32,6 +32,7 @@ The `jeans` binary comes from a release that doesn't exist yet. See
 ## Docs
 
 - [Run your first team](docs/tutorial.md), a tutorial
+- [A run, step by step](docs/walkthrough.md), with the graph at each stage
 - How-to guides: [run jeans](docs/how-to/install-jeans.md),
   [watch a run](docs/how-to/watch-a-run.md),
   [change the team size](docs/how-to/change-team-size.md),
